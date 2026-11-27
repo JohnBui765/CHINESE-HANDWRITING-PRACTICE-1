@@ -152,6 +152,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 .word .example { margin-top: 4px; }
 .word .example-zh { font-family: 'HG Print', sans-serif; font-size: 1.15rem; color: var(--text); }
 .word .example u { text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.word .example-long { color: var(--muted); font-size: 0.9em; }
 .edit-form .form-message:empty { display: none; }
 
 /* Parts ("> " lines): the characters of a word, the chunks of a sentence, indented under it. */

@@ -4,7 +4,9 @@ An offline web app (PWA) that turns a list of Chinese **words** into A4 writing-
 every word the sheet shows the whole word in **KaiTi** (handwriting style), the same word in the
 **print/screen** font directly below it, then as many empty 田字格 rows as the owner chooses for
 that word. It runs in Chrome or Edge on Windows and in Safari on iPhone, and builds the PDF inside
-the browser.
+the browser. A third sheet, the **sentence sheet**, prints the list's sentences (each word's
+example sentence, and sentences read from a worksheet) to copy each one by hand as a unit, with
+the phrase it was written for above it in KaiTi.
 
 The owner is an HSK 1 beginner who cannot yet judge whether a character is correct, so the app
 must make checking possible by **shape**, not by knowledge of Chinese.
@@ -222,7 +224,8 @@ column, big touch targets) and on a PC.
     punctuation, its pinyin as said, an English translation, and under it its lexical chunks:
     `> chunk | dictionary pinyin (→ as said) | meaning`.
   - `prompts/pinyin-meaning.txt`: see "Split and the pinyin prompt".
-  - `prompts/examples.txt`: see "Example sentences".
+  - `prompts/examples.txt` (short sentences) and `prompts/examples-long.txt` (long sentences):
+    see "Example sentences".
   - `PROMPT_EXAMPLES` in `extract.js` (and `PINYIN_PROMPT_EXAMPLE`, `EXAMPLE_PROMPT_EXAMPLE` in
     `listedit.js`) must match the format examples; tests check that, and that no example word is in the samples.
 - **Reply format:**
@@ -395,25 +398,35 @@ repeated words were removed; how many repeats are grey.
     AI's code block. Elsewhere (a worksheet `.docx` or PDF, pasted prose) a line that starts
     with `=` is ordinary text, read as before. So a saved `= ` line always keeps a `|`
     (`= 我喜欢猫。 |` when it has no pinyin or English).
-- **At most 12 boxes** (`EXAMPLE_MAX_BOXES`), the owner's decision: the line must fit under the
-  grid at a readable size (measured with the print font: 12 boxes print at 8.4–10 pt; 21 boxes
-  would need 5 pt), and 12 boxes are one row of large boxes, for copying the sentence by hand.
-  A longer sentence is never taken in: reading a reply or a list drops it and names the word
-  ("1 example sentence(s) had more than 12 boxes and were not added (号): press “Copy AI prompt:
-  example sentences” again …"), and Edit refuses it inside the form. The owner cannot shorten a
-  Chinese sentence yet, so the AI writes a new one. (The drop comes after the fill-in-or-new-list
-  decision, so a reply whose sentences are all too long still fills in nothing, not a new list.)
+- **At most 30 boxes** (`EXAMPLE_MAX_BOXES`), the owner's decision, measured with the print
+  font: on the sentence sheet a sentence of more than 15 boxes gets its pinyin and its English
+  on a line each, and with 30 boxes both stay at 9 pt or more even for a wordy translation (36
+  boxes would put it below 8 pt). A longer sentence is never taken in: reading a reply or a list
+  drops it and names the word ("1 example sentence(s) had more than 30 boxes and were not added
+  (号): press “Copy AI prompt: example sentences” again …"), and Edit refuses it inside the form.
+  The owner cannot shorten a Chinese sentence yet, so the AI writes a new one. (The drop comes
+  after the fill-in-or-new-list decision, so a reply whose sentences are all too long still
+  fills in nothing, not a new list.)
+- **Short sentences** (at most 12 boxes, `SHORT_EXAMPLE_BOXES`) are also printed under their
+  word on the large-box sheet: there the line must fit under the grid at a readable size (12
+  boxes print at 8.4–10 pt; 16 would need 7 pt, 21 would need 5 pt), and 12 boxes are one row of
+  large boxes. A longer sentence is printed on the sentence sheet only: the check screen says so
+  next to it ("· 20 boxes: printed on the sentence sheet only"), and tab 2 says how many when
+  large boxes are chosen. A word has one sentence, so a long one means none under the word.
 - **Copy AI prompt: example sentences** (under the list, with a level picker HSK 1–6, setting
-  `exampleLevel`) copies `prompts/examples.txt` with every `{LEVEL}` replaced by "HSK n", plus
-  every word (depth 0, not a sentence) that is printed somewhere without an example sentence
-  (where it first appears, which may be a line under another word, or a "Print again" copy),
-  once each. A list with only sentences gets "There is no word to ask about". The prompt asks for one natural everyday sentence per word: only words of that level or
-  lower plus the words of the list, the word unchanged and in one piece, 5–10 boxes and never
-  more than 12, pinyin as said with the TONE CHANGES of `prompts/sentences.txt`, an English
-  translation of at most 10 words, ` ?` when unsure. Its format example is 猫 and 下雨
-  (`EXAMPLE_PROMPT_EXAMPLE`, not in the samples); a reply with only those words (when the list
-  lacks them) "only repeats the example". The level is only asked for: the app has no HSK word
-  list to check it.
+  `exampleLevel`, and a length picker, setting `exampleLength`) copies `prompts/examples.txt`
+  (**short**, the default) or `prompts/examples-long.txt` (**long**) with every `{LEVEL}`
+  replaced by "HSK n", plus every word (depth 0, not a sentence) that is printed somewhere
+  without an example sentence (where it first appears, which may be a line under another word,
+  or a "Print again" copy), once each. A list with only sentences gets "There is no word to ask
+  about". The short prompt asks for one natural everyday sentence per word: only words of that
+  level or lower plus the words of the list, the word unchanged and in one piece, 5–10 boxes and
+  never more than 12, pinyin as said with the TONE CHANGES of `prompts/sentences.txt`, an
+  English translation of at most 10 words, ` ?` when unsure. The long prompt is the same but
+  asks for 15–25 boxes, never more than 30 (two or three short parts joined by commas), and
+  English of at most 20 words. Both format examples are 猫 and 下雨 (`EXAMPLE_PROMPT_EXAMPLE`,
+  not in the samples); a reply with only those words (when the list lacks them) "only repeats
+  the example". The level is only asked for: the app has no HSK word list to check it.
 - **Filling in** works as for the pinyin prompt (no page numbers, every useful pasted word is in
   the list; a word with a sentence is useful): a sentence goes to every entry with that word
   that has none. A sentence the list already has is never replaced; the same sentence only gets
@@ -426,12 +439,14 @@ repeated words were removed; how many repeats are grey.
   - Orange: the AI was not sure (` ?`); the sentence does not contain the word (no underline);
     no pinyin or no English; the pinyin does not fit the sentence (the Pinyin check, on its
     Chinese characters); a character not in `data/common3500.txt`; English longer than 60
-    characters (the line prints smaller).
-  - Red only where it is printed (grid sheet, large boxes; orange elsewhere): more than 12
-    boxes; a character missing from the fonts.
-- Printed on the **large-box sheet only**: in KaiTi in its own row under the model rows, and as
-  the small line under the grid (see "Large boxes"). When another sheet is chosen and
-  some words have a sentence, tab 2 says where they are printed.
+    characters, or 100 for a sentence of more than 15 boxes, whose English has a line of its
+    own (the line prints smaller).
+  - Red only where it is printed (the sentence sheet, and the grid sheet with large boxes for a
+    short sentence; orange elsewhere): more than 30 boxes; a character missing from the fonts.
+- Printed under its word on the **large-box sheet** when it is short: in KaiTi in its own row
+  under the model rows, and as the small line under the grid (see "Large boxes"). Every
+  sentence is printed on the **sentence sheet** (see "Sentence sheet"). When another sheet is
+  chosen and some words have a sentence, tab 2 says where they are printed.
 
 **Save list** downloads `<name>.txt` in the lesson format, with the pinyin and meaning columns
 when known (on iPhone: through the Share sheet, e.g. Save to Files). **Open list** is the normal
@@ -440,8 +455,8 @@ loses nothing, but saved lists are files, because browser storage can be wiped.
 
 ## Part 2: Make the sheet
 
-**Sheet type** setting: **Grid sheet** (the default, described first) or **Practice sheet**
-(see "Practice sheet" below).
+**Sheet type** setting: **Grid sheet** (the default, described first), **Practice sheet** or
+**Sentence sheet** (see "Practice sheet" and "Sentence sheet" below).
 
 **Box size** setting of the grid sheet: **Small boxes** (10 mm, the default) or **Large boxes**
 (15 mm). Both are described below. Common rules:
@@ -595,10 +610,72 @@ Three parts; each part starts on a new page. One row per word: number, the word'
 - The rows-per-word control is hidden in practice mode (it only matters on the grid sheet).
 - File name: `<list name>_practice.pdf`.
 
+### Sentence sheet: each sentence as one unit (`js/sentence-sheet.js`)
+
+For practising longer sentences (the owner's decision): one block per sentence, the phrase it was
+written for above it, then copies of the empty rows. No word blocks and no character blocks.
+
+```
+请问   qǐngwèn   - excuse me; may I ask        label: the phrase in KaiTi 18 pt, then its pinyin
+┌────┬────┬────┬────┬ … ┐                     and "- meaning" in the print font, 12 pt
+│ 请 │ 问 │ ， │ 您 │   │   KaiTi row (the phrase's boxes underlined)
+│ 请 │ 问 │ ， │ 您 │   │   print row
+│    │    │    │    │   │   copies: empty rows
+└────┴────┴────┴────┴ … ┘
+Qǐngwèn, nín shì Zhōngguó rén ma?   - Excuse me, are you Chinese?
+- - - - - - - - - - - - - - - - - - - -   cut line
+```
+
+- **Which sentences** (`sentenceItems`): every different sentence of the list, once, in list
+  order: every example sentence (its phrase is the entry it was written for: a word, a part or a
+  sentence), and every sentence of the list (from "Copy AI prompt: sentences"; its phrases are its
+  chunks, the `> ` lines under it). A sentence that comes again keeps its first place and gets
+  the phrases it does not have yet (each once) and any pinyin or English it lacks. The sentences
+  of grey repeats are printed too: the sheet is about sentences.
+- **Label:** each phrase in KaiTi, then its pinyin (with the arrow `nǐ → ní` when known) and
+  `- meaning` in the print font (unknown parts left out); several phrases are joined by ` · `.
+  A sentence's chunks are shown in KaiTi only: with their pinyin and meanings, a sentence of
+  nine chunks got a label of 4 pt (the sentence's own pinyin and English are under the grid). A
+  chunk that is also the word the sentence was written for keeps its place and gets that word's
+  pinyin, meaning and underline.
+  The whole label shrinks to fit 180 mm. A sentence without phrases has no label.
+- **Underline:** the boxes of an example sentence's phrase (its Chinese characters, first place
+  where they appear) get a black 1.5 pt line in the KaiTi row, 0.08 box above the row's bottom,
+  0.1 box in from the first and last box; one piece per line when the phrase carries on. Chunks
+  are not underlined (together they are usually the whole sentence). A sentence that does not
+  contain its phrase has no underline (the check screen already warns).
+- **Boxes:** setting `sentenceBox`: 15 mm (the default; 12 per row), 12 mm (15 per row) or 10 mm
+  (18 per row); the grid is always 180 mm wide, from x = 15 mm. Lines and crosses as on the
+  large-box sheet; characters 0.8 × box, centred in their own cells. A sentence longer than a
+  row carries on: KaiTi row, print row, KaiTi row, print row… Punctuation in the KaiTi row comes
+  from the print font, as on the grid sheet.
+- **Copies:** setting `sentenceCopies`, 1–6 (default 2). One copy is one empty row per line of
+  the sentence, so a block is (2 + copies) × lines rows. A sentence gets fewer copies when they
+  would not fit on one page. It is a red error ("Too long for one page") when not even one copy
+  fits (more than 60 boxes with 15 mm boxes); with 30 boxes, 3 copies still fit in 15 mm boxes.
+- **Under the grid:** the sentence's pinyin and English (the sentence itself is in the boxes):
+  `pinyin   - English` on one line, 10 pt, baseline 4.5 mm under the grid, for up to 15 boxes;
+  for a longer sentence the pinyin on that line and `- English` on a second line 4.5 mm lower
+  (on one line they would print below 8.5 pt). Both shrink to fit 180 mm. Unknown parts are left
+  out.
+- **Spacing** (as on the large-box sheet): first label baseline 19 mm, grid top 22 mm; cut line
+  6.5 mm under the grid (11 mm with two text lines); next label 7 mm under the cut line, next
+  grid 3 mm under the label. The lowest text baseline is 283 mm, so a grid may end at 278.5 mm
+  (274 mm with two text lines). Blocks never split; no header and no page numbers.
+- Sentences per page with copies 1 / 2 / 3: up to 12 boxes: 15 mm 4 / 3 / 2, 12 mm 5 / 4 / 3,
+  10 mm 5 / 4 / 4. With 2 copies: 13–15 boxes 2 / 4 / 4 (15 / 12 / 10 mm), 16–18 boxes 1 / 2 / 4,
+  19–30 boxes 1 / 2 / 2. The 15 sentences of Bài 2 (9–12 boxes) with 2 copies: 5 pages in 15 mm
+  boxes.
+- Tab 2 lists the words without a sentence ("No sentence (2): 对不起, 好"); they are not on the
+  sheet. With no sentence at all, Make PDF is off and the summary says how to get some. The
+  rows-per-word control is hidden. Tab 1 shows a sentence of the list that is too long as red, and
+  one of more than 30 boxes as orange (its pinyin and English print small).
+- File name: `<list name>_sentences.pdf`.
+
 ### Saving the PDF
 
-- **File name:** `<list name>_grid.pdf` (grid) or `<list name>_practice.pdf` (practice), with
-  characters Windows forbids in file names replaced.
+- **File name:** `<list name>_grid.pdf` (grid), `<list name>_practice.pdf` (practice) or
+  `<list name>_sentences.pdf` (sentences), with characters Windows forbids in file names replaced.
   The browser (Windows) or the Files app (iPhone) deals with name clashes.
 - The PDF title is the list name (`pdfDoc.setTitle`).
 - **Make PDF** builds the file in the worker and shows progress. Then a **Save PDF** button
@@ -612,7 +689,8 @@ Three parts; each part starts on a new page. One row per word: number, the word'
 
 localStorage `chinese-handwriting-practice-1.settings`: default empty rows (3), box size (small),
 sheet type (grid), practice box size (14), rounds (3), example sentence level (`exampleLevel`, 1
-= HSK 1).
+= HSK 1) and length (`exampleLength`, "short"), sentence sheet box size (`sentenceBox`, 15) and
+copies (`sentenceCopies`, 2).
 
 ## Files and folders
 
@@ -625,6 +703,8 @@ sheet type (grid), practice box size (14), rounds (3), example sentence level (`
   character goes. No browser APIs, no PDF library, so Node can test it.
 - `js/practice.js`: the layout of the practice sheet (parts, rounds, random order). No browser
   APIs, so Node can test it.
+- `js/sentence-sheet.js`: the sentence sheet: which sentences, their phrases and underlines, and
+  the layout. No browser APIs, so Node can test it.
 - `js/pinyin.js`: the syllable table and `splitPinyin`. `js/listedit.js`: Split, Split all,
   removing repeats, filling in from a pasted reply, the pinyin prompt. No browser APIs.
 - `js/draw.js`: turns a layout into PDF bytes with pdf-lib. Runs in the worker and in Node.
@@ -637,8 +717,8 @@ sheet type (grid), practice box size (14), rounds (3), example sentence level (`
   `README.txt` (the modification notice); `fonts/source/`: the full original fonts.
 - `prompts/worksheet.txt`: the AI prompt for words + characters. `prompts/sentences.txt`: the
   AI prompt for sentences + chunks. `prompts/pinyin-meaning.txt`: the AI prompt for pinyin and
-  meanings. `prompts/examples.txt`: the AI prompt for example sentences (the app fills in
-  `{LEVEL}`).
+  meanings. `prompts/examples.txt` and `prompts/examples-long.txt`: the AI prompts for short and
+  long example sentences (the app fills in `{LEVEL}`).
 - `data/common3500.txt`: 通用规范汉字表 (2013), level 1, exactly 3,500 characters, one per line.
   `data/common8105.txt`: all three levels, exactly 8,105 (3,500 + 3,000 + 1,605), used to make
   the font subsets.
@@ -681,7 +761,8 @@ groupsOf(entries)             // -> [{ head, parts }]: each word or sentence wit
 boxText(text)                 // -> Chinese characters + sentence punctuation (one box each)
 chineseChars(text), isSentence(word), splitArrow("nǐ → ní") // -> "你好", true/false, { pinyin, said }
 PUNCTUATION, PROMPT_EXAMPLES  // the boxed punctuation marks; the prompts' format examples
-EXAMPLE_MAX_BOXES             // 12: the most boxes an example sentence may have
+EXAMPLE_MAX_BOXES             // 30: the most boxes an example sentence may have
+SHORT_EXAMPLE_BOXES           // 12: a sentence of at most this many is also printed under its word
 countSyllables(pinyin)        // -> number (the pinyin check)
 toLessonText(name, entries)   // -> the text of a saved list (lesson format)
 safeFileName(name)            // -> name with characters Windows forbids replaced by "_"
@@ -709,7 +790,7 @@ Entry = {
   other,    // for "differs": the second reply's word; otherwise ""
   splitFrom, // set by Split: the word this character came from (its pinyin came from there)
   again,    // true when the owner pressed "Print again" on a repeat
-  example,  // optional: the example sentence (box text, at most 12 boxes), from an "= " line
+  example,  // optional: the example sentence (box text, at most 30 boxes), from an "= " line
   examplePinyin, exampleMeaning, // its pinyin as said and its English ("" when unknown)
   exampleUnsure, // true when the AI ended the "= " line with " ?"
 }
@@ -722,10 +803,14 @@ pdfText(arrayBuffer)  // -> text, one line per text line, pages in order
 // js/layout.js: no browser APIs
 layoutSheet(items, boxSize) // items = [{ word, pinyin, meaning, rows, example?, examplePinyin?,
                             // exampleMeaning? }] where rows is a number or "Page"; boxSize =
-                            // "small" | "large" (only large prints the example). A long word wraps.
+                            // "small" | "large" (only large prints the example, and only a short
+                            // one of up to 12 boxes). A long word wraps.
 exampleText(item), exampleUnderline(item) // the example line; where its word is ({ start, end } or null)
 modelLines(word, boxSize), tooLongForPage(word, boxSize, extra), emptyRows(rows, boxSize, lines, extra)
-exampleRows(item, boxSize)  // -> rows of the example sentence in the boxes (large boxes: 1; else 0)
+exampleRows(item, boxSize)  // -> rows of the example sentence in the boxes (large boxes and a short
+                            // sentence: 1; else 0)
+addModelRows(page, word, x0, rowTop, box, columns) // KaiTi row + print row per line (also used by
+                            // the sentence sheet)
                             // -> { boxSize, style, blocks, pages }, in PDF points. Each page
                             // lists, in drawing order: crosses, chars (cell centres), grid,
                             // marks (block / cut lines), texts (header, page number, labels).
@@ -735,6 +820,17 @@ layoutPractice(items, { box, rounds, seed, name }) // -> the same shape as layou
                             // kind "answer" are the answer lines
 practiceRounds(items, rounds, seed) // -> for each round: [{ index, show: "word" | "sideB" }]
 maxPracticeChars(box), wideLineChars(box), practiceTooLong(word, box) // normal row, wide row
+
+// js/sentence-sheet.js: no browser APIs
+sentenceItems(entries)      // -> [{ text, pinyin, meaning, phrases: [{ word, pinyin, meaning }],
+                            //      underline: [{ start, end }] }]: every different sentence once
+layoutSentences(items, { box, copies }) // box = 15 | 12 | 10 (mm), copies 1–6 -> the same shape as
+                            // layoutSheet; a label text has `runs` (parts with their own font
+                            // and size); marks of kind "phrase" are the phrase underlines
+sentenceColumns(box), sentenceLines(text, box), textLineCount(text), maxCopies(text, box)
+clampCopies(copies), copiesFor(text, box, copies), sentenceTooLong(text, box)
+labelRuns(phrases), underText(item) // the label's parts; the pinyin / English line(s) under the grid
+SENTENCE_BOXES, DEFAULT_COPIES, MOST_COPIES, ONE_LINE_BOXES // [15, 12, 10], 2, 6, 15
 
 // js/pinyin.js and js/listedit.js: no browser APIs
 splitPinyin(pinyin, word)          // -> one syllable per character, or null
@@ -751,7 +847,7 @@ pinyinPrompt(promptText, entries)  // -> the prompt + the words that need help, 
 isPinyinPromptExample(incoming, entries) // -> true when the reply only repeats the example
 examplePrompt(promptText, entries, level) // -> the example sentences prompt + the words without one, or ''
 isExamplePromptExample(incoming, entries) // -> true when the reply only repeats its example
-dropLongExamples(entries)          // -> { entries, dropped }: sentences of more than 12 boxes taken out
+dropLongExamples(entries)          // -> { entries, dropped }: sentences of more than 30 boxes taken out
 
 // js/draw.js: runs in the worker and in Node
 drawSheet(layout, fontBytes, title) // fontBytes = { kai, print } (ArrayBuffer) -> Uint8Array (the PDF)
@@ -760,7 +856,7 @@ drawSheet(layout, fontBytes, title) // fontBytes = { kai, print } (ArrayBuffer) 
 
 The page (`app.js`) owns everything on screen: it calls `readFile` / `readText`, keeps the
 entries, adds the rows per word, computes the warnings and errors, and sends the items to the
-worker. The worker calls `layoutSheet` and `drawSheet`.
+worker. The worker calls `layoutSheet`, `layoutPractice` or `layoutSentences`, then `drawSheet`.
 
 ## Notes about the samples
 
@@ -845,12 +941,19 @@ Test each of these and report the results in the assessment:
 12. The README steps work: install on Windows and iPhone, and publish on GitHub Pages.
 13. Example sentences: `= ` lines are read under the right entry (lesson and reply formats,
    fences, ` ?`, a sentence's own question mark, a lost `>` after them, `# total`), saved and
-   read back; the prompt lists the words without one at the chosen level; its reply fills in
-   without replacing anything; more than 12 boxes is refused when reading and in Edit; the
-   check screen shows the sentence with the word underlined, and its warnings; the large-box PDF
-   writes it in KaiTi in its own row under the model rows (an extra row; "Page" is still one
-   page; the words-per-page table above) and prints the small line under the grid with the word
-   underlined; the other sheets do not print it.
+   read back; the prompt (short or long) lists the words without one at the chosen level; its
+   reply fills in without replacing anything; more than 30 boxes is refused when reading and in
+   Edit; the check screen shows the sentence with the word underlined, and its warnings; the
+   large-box PDF writes a short one (up to 12 boxes) in KaiTi in its own row under the model rows
+   (an extra row; "Page" is still one page; the words-per-page table above) and prints the small
+   line under the grid with the word underlined, and leaves a longer one out; the small-box and
+   practice sheets do not print it.
+14. Sentence sheet: every different sentence once, in list order (example sentences with their
+   word as the phrase, underlined in the KaiTi row; sentences of the list with their chunks);
+   the label in KaiTi and print fonts; KaiTi row and print row per line, long sentences carry
+   on; copies 1–6, capped to what fits; one or two lines of pinyin and English; the spacing and
+   the sentences-per-page table above in 15, 12 and 10 mm boxes; words without a sentence listed
+   on tab 2; `<list name>_sentences.pdf` with both fonts embedded.
 
 ## Out of scope for v1
 

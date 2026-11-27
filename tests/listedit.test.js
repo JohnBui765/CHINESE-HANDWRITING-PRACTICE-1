@@ -9,7 +9,7 @@ import {
   allInList, fillIn, pinyinPrompt, isPinyinPromptExample, PINYIN_PROMPT_EXAMPLE,
   examplePrompt, isExamplePromptExample, dropLongExamples, EXAMPLE_PROMPT_EXAMPLE, pinyinFits, sentencePinyinFits,
 } from '../js/listedit.js';
-import { readText, countSyllables, chineseChars, EXAMPLE_MAX_BOXES } from '../js/extract.js';
+import { readText, countSyllables, chineseChars, EXAMPLE_MAX_BOXES, SHORT_EXAMPLE_BOXES } from '../js/extract.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const entry = (word, pinyin = '', meaning = '', more = {}) => ({
@@ -230,21 +230,27 @@ test('filling in example sentences: only where one is missing, never replacing o
     [1, 0, 0, 1, 'Gǒu hén hǎo.', 'Dogs are nice.']);
 });
 
-test('example sentences longer than 12 boxes are not taken in', () => {
-  const twelve = '我们下午三点在学校见面。';
+test('example sentences longer than 30 boxes are not taken in', () => {
+  assert.deepEqual([EXAMPLE_MAX_BOXES, SHORT_EXAMPLE_BOXES], [30, 12]);
+  const thirty = '我们明天下午三点在学校门口见面，然后一起去图书馆看书，好吗？';
+  const thirtyOne = '我昨天晚上和几个老朋友一起去饭馆吃饭了，我们聊了三个多小时呢。';
+  assert.deepEqual([[...thirty].length, [...thirtyOne].length], [EXAMPLE_MAX_BOXES, EXAMPLE_MAX_BOXES + 1]);
+  // Longer than a short sentence (12 boxes): still taken in (it is printed on the sentence sheet).
   const thirteen = '我昨天晚上去朋友家吃饭了。';
-  assert.deepEqual([[...twelve].length, [...thirteen].length], [EXAMPLE_MAX_BOXES, EXAMPLE_MAX_BOXES + 1]);
+  assert.equal([...thirteen].length, SHORT_EXAMPLE_BOXES + 1);
   const list = [
-    entry('见面', '', '', { example: twelve }),
-    entry('吃饭', '', '', { example: thirteen, examplePinyin: 'x', exampleMeaning: 'y', exampleUnsure: true }),
-    entry('吃饭', '', '', { depth: 1, example: thirteen }),
+    entry('见面', '', '', { example: thirty }),
+    entry('吃饭', '', '', { example: thirtyOne, examplePinyin: 'x', exampleMeaning: 'y', exampleUnsure: true }),
+    entry('吃饭', '', '', { depth: 1, example: thirtyOne }),
+    entry('朋友', '', '', { example: thirteen }),
   ];
   const { entries, dropped } = dropLongExamples(list);
-  assert.deepEqual(dropped, ['吃饭']);
-  assert.equal(entries[0], list[0]);
+  assert.deepEqual(dropped, ['吃饭']);   // each word once
+  assert.equal(entries[0], list[0]);     // 30 boxes: kept, unchanged
+  assert.equal(entries[3], list[3]);     // 13 boxes: kept, unchanged
   assert.deepEqual([entries[1].example, entries[1].examplePinyin, entries[1].exampleMeaning, entries[1].exampleUnsure], ['', '', '', false]);
   assert.equal(entries[2].example, '');
-  assert.equal(list[1].example, thirteen);
+  assert.equal(list[1].example, thirtyOne);   // the list itself is unchanged
 });
 
 test('a reply that only repeats the example sentences prompt\'s format example is noticed', () => {
@@ -262,7 +268,8 @@ test('prompts/examples.txt: its format example is EXAMPLE_PROMPT_EXAMPLE, keeps 
   const entries = readText(block).entries;
   assert.deepEqual(entries.map(e => e.word), EXAMPLE_PROMPT_EXAMPLE);
   for (const e of entries) {
-    assert.ok([...e.example].length <= EXAMPLE_MAX_BOXES && e.example.includes(e.word), e.example);
+    // The short prompt's sentences are short: they are also printed under their word (large boxes).
+    assert.ok([...e.example].length <= SHORT_EXAMPLE_BOXES && e.example.includes(e.word), e.example);
     assert.equal(countSyllables(e.examplePinyin), [...chineseChars(e.example)].length, e.examplePinyin);
     assert.ok(e.exampleMeaning);
   }
@@ -271,6 +278,29 @@ test('prompts/examples.txt: its format example is EXAMPLE_PROMPT_EXAMPLE, keeps 
     assert.equal(key.includes(ch), false, ch);
     for (const word of ['女朋友', '哪', '国', '她', '喂', '姐姐', '工作', '还', '忙', '吗']) assert.equal(word.includes(ch), false, ch);
   }
+});
+
+test('prompts/examples-long.txt: the long sentences prompt has the same format example words, with sentences of 15–25 boxes', () => {
+  const prompt = fs.readFileSync(path.join(ROOT, 'prompts', 'examples-long.txt'), 'utf8');
+  assert.ok(prompt.includes('{LEVEL}') && prompt.trimEnd().endsWith('THE LIST:'));
+  assert.ok(prompt.includes('FORMAT EXAMPLE (made-up, not the answer)'));
+  // Pasting the whole prompt back is noticed: it is not an answer.
+  assert.equal(readText(prompt).echoedExample, true);
+  const block = prompt.slice(prompt.indexOf('FORMAT EXAMPLE'), prompt.indexOf('THE LIST:')).split('\n').slice(1).join('\n');
+  const entries = readText(block).entries;
+  // The same words as the short prompt, so a reply that only repeats them is noticed the same way.
+  assert.deepEqual(entries.map(e => e.word), EXAMPLE_PROMPT_EXAMPLE);
+  assert.equal(isExamplePromptExample(entries, [entry('女朋友')]), true);
+  for (const e of entries) {
+    const boxes = [...e.example].length;
+    assert.ok(boxes >= 15 && boxes <= 25 && boxes <= EXAMPLE_MAX_BOXES, `${e.example}: ${boxes} boxes`);
+    assert.ok(e.example.includes(e.word), e.example);
+    assert.equal(countSyllables(e.examplePinyin), [...chineseChars(e.example)].length, e.examplePinyin);
+    assert.ok(e.exampleMeaning && e.exampleMeaning.split(/\s+/).length <= 20, e.exampleMeaning);
+  }
+  // "Copy AI prompt: example sentences" fills in the level and adds the words.
+  const copied = examplePrompt(prompt, [entry('哪', 'nǎ'), entry('国')], 3);
+  assert.ok(!copied.includes('{LEVEL}') && copied.includes('HSK 3') && copied.endsWith('THE LIST:\n哪\n国\n'));
 });
 
 test('pinyin check of a sentence: an r-ending (儿) may share a syllable anywhere, a missing syllable is still caught', () => {

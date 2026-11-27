@@ -3,11 +3,12 @@
 
 import {
   readText, compareReplies, countSyllables, toLessonText, safeFileName, boxText, chineseChars, splitArrow, PUNCTUATION,
-  EXAMPLE_MAX_BOXES, isSentence,
+  EXAMPLE_MAX_BOXES, SHORT_EXAMPLE_BOXES, isSentence,
 } from './extract.js';
 import { readFile } from './readers.js';
 import { layoutSheet, emptyRows, modelLines, tooLongForPage, exampleUnderline, exampleRows, SIZES } from './layout.js';
 import { layoutPractice, practiceTooLong } from './practice.js';
+import { sentenceItems, layoutSentences, sentenceTooLong, clampCopies, ONE_LINE_BOXES } from './sentence-sheet.js';
 import { loadSettings, saveSettings, loadCurrent, saveCurrent, saveFile } from './store.js';
 import {
   splitEntries, canSplit, unsplit, deleteEntry, moveEntry, repeatFlags, printedEntries, partIndexes, groupEnd,
@@ -33,10 +34,14 @@ let fontChars = new Set();   // characters that both fonts have
 let promptText = '';         // the AI prompt for words (+ characters)
 let sentencePromptText = ''; // the AI prompt for sentences (+ chunks)
 let pinyinPromptText = '';   // the AI prompt for pinyin and meanings
-let examplePromptText = '';  // the AI prompt for example sentences
+// The AI prompts for example sentences: short ones (up to 12 boxes) and long ones (up to 30).
+const examplePromptTexts = { short: '', long: '' };
 
 // An English translation longer than this makes the example line print smaller: a warning.
+// A sentence of more than 15 boxes has its English on a line of its own on the sentence sheet,
+// where about 100 characters fit.
 const LONG_TRANSLATION = 60;
+const LONG_TRANSLATION_OWN_LINE = 100;
 
 const $ = id => document.getElementById(id);
 
@@ -112,18 +117,36 @@ function checkEntry(entry, index) {
     if (!entry.pinyin) warnings.push('No pinyin: left empty on the practice sheet');
     if (!entry.meaning) warnings.push('No meaning: left empty on the practice sheet');
     if (practiceTooLong(entry.word, settings.practiceBox)) errors.push('Too long for one page: split it with Edit');
+  } else if (settings.sheetType === 'sentences') {
+    // The sentence sheet prints the list's sentences (words only as the phrase above one).
+    if (isSentence(entry.word)) checkSentence(entry.word, warnings, errors);
   } else if (tooLongForPage(entry.word, settings.boxSize, exampleRows(entry, settings.boxSize))) {
     errors.push('Too long for one page: split it with Edit');
   }
   return { warnings, errors };
 }
 
-// The checks of an example sentence. It is printed only on the large-box sheet, so only there
-// can a problem with it block printing; on the other sheets the same problem is a warning.
+// A sentence of the list on the sentence sheet: it must fit on one page (with one copy at
+// least), and its pinyin and English print small when it has more than 30 boxes.
+function checkSentence(text, warnings, errors) {
+  const boxes = [...text].length;
+  if (sentenceTooLong(text, settings.sentenceBox)) {
+    errors.push('Too long for one page: split it with Edit');
+  } else if (boxes > EXAMPLE_MAX_BOXES) {
+    warnings.push(`Long sentence (${boxes} boxes): its pinyin and English print small on the sentence sheet`);
+  }
+}
+
+// The checks of an example sentence. It is printed on the sentence sheet, and under its word on
+// the large-box sheet when it is short (12 boxes or fewer). Only where it is printed can a
+// problem with it block printing; on the other sheets the same problem is a warning.
 function checkExample(entry, warnings, errors) {
   const example = entry.example;
   const chars = chineseChars(example);
-  const printed = settings.sheetType === 'grid' && settings.boxSize === 'large';
+  const boxes = [...example].length;
+  const short = boxes <= SHORT_EXAMPLE_BOXES;
+  const printed = settings.sheetType === 'sentences' ||
+    (settings.sheetType === 'grid' && settings.boxSize === 'large' && short);
   if (entry.exampleUnsure) warnings.push('The AI was not sure of the example sentence (?)');
   // The underline under the word in the sentence shows the same thing on the sheet.
   if (!exampleUnderline(entry)) warnings.push(`The example sentence does not contain ${chineseChars(entry.word)}`);
@@ -135,10 +158,9 @@ function checkExample(entry, warnings, errors) {
   const unusual = [...new Set([...chars].filter(ch => !common.has(ch)))];
   if (unusual.length && common.size) warnings.push(`Unusual character in the example: ${unusual.join(' ')}`);
   const english = [...(entry.exampleMeaning || '')].length;
-  if (english > LONG_TRANSLATION) {
+  if (english > (boxes > ONE_LINE_BOXES ? LONG_TRANSLATION_OWN_LINE : LONG_TRANSLATION)) {
     warnings.push(`Long English (${english} characters): the example line prints smaller. Shorten it with Edit`);
   }
-  const boxes = [...example].length;
   if (boxes > EXAMPLE_MAX_BOXES) {
     (printed ? errors : warnings).push(`The example sentence has ${boxes} boxes, more than ${EXAMPLE_MAX_BOXES}: ` +
       'empty it with Edit and ask the AI for a new one');
@@ -187,10 +209,13 @@ function exampleView(entry) {
   const sentence = where
     ? [entry.example.slice(0, where.start), el('u', {}, entry.example.slice(where.start, where.end)), entry.example.slice(where.end)]
     : [entry.example];
+  // A long sentence (more than 12 boxes) is printed on the sentence sheet only.
+  const boxes = [...entry.example].length;
   return el('div', { class: 'example' },
     el('span', { class: 'example-zh', lang: 'zh' }, ...sentence),
     entry.examplePinyin ? ` ${entry.examplePinyin}` : null,
-    entry.exampleMeaning ? ` - ${entry.exampleMeaning}` : null);
+    entry.exampleMeaning ? ` - ${entry.exampleMeaning}` : null,
+    boxes > SHORT_EXAMPLE_BOXES ? el('span', { class: 'example-long' }, ` · ${boxes} boxes: printed on the sentence sheet only`) : null);
 }
 
 function editForm(entry, index) {
@@ -288,6 +313,7 @@ function render() {
 
 function renderSheetTab() {
   const practice = settings.sheetType === 'practice';
+  const sentences = settings.sheetType === 'sentences';
   for (const radio of document.querySelectorAll('input[name="sheet-type"]')) {
     radio.checked = radio.value === settings.sheetType;
   }
@@ -297,30 +323,82 @@ function renderSheetTab() {
   for (const radio of document.querySelectorAll('input[name="practice-box"]')) {
     radio.checked = Number(radio.value) === settings.practiceBox;
   }
-  $('grid-options').hidden = practice;
+  for (const radio of document.querySelectorAll('input[name="sentence-box"]')) {
+    radio.checked = Number(radio.value) === settings.sentenceBox;
+  }
+  $('grid-options').hidden = practice || sentences;
   $('practice-options').hidden = !practice;
-  const examples = printedEntries(list.entries).filter(entry => entry.example).length;
-  $('example-note').textContent = examples && (practice || settings.boxSize !== 'large')
-    ? `${examples} word(s) have an example sentence: it is printed only on the grid sheet with large boxes.` : '';
+  $('sentence-options').hidden = !sentences;
+  $('example-note').textContent = exampleNote();
   $('default-rows').value = settings.defaultRows;
   $('default-rows').max = SIZES[settings.boxSize].maxRows;
   $('rounds').value = settings.rounds;
+  $('sentence-copies').value = settings.sentenceCopies;
   renderMissing();
+  renderNoSentence();
 
   const summary = $('sheet-summary');
-  const errors = errorCount();
-  if (!list.entries.length) {
-    summary.textContent = 'The list is empty. Add words on tab 1 first.';
-  } else if (errors) {
-    summary.textContent = `${errors} word(s) have a red error. Fix them on tab 1 before making the PDF.`;
+  const problem = sheetProblem();
+  if (problem) {
+    summary.textContent = problem;
   } else {
     const items = sheetItems();
-    const pages = practice
-      ? layoutPractice(items, practiceOptions(1)).pages.length
-      : layoutSheet(items, settings.boxSize).pages.length;
-    summary.textContent = `“${list.name || 'Untitled'}”: ${items.length} word(s) on ${pages} page(s).`;
+    let pages;
+    if (practice) pages = layoutPractice(items, practiceOptions(1)).pages.length;
+    else if (sentences) pages = layoutSentences(items, sentenceOptions()).pages.length;
+    else pages = layoutSheet(items, settings.boxSize).pages.length;
+    summary.textContent = `“${list.name || 'Untitled'}”: ${items.length} ${sentences ? 'sentence' : 'word'}(s) on ${pages} page(s).`;
   }
-  $('make-pdf').disabled = !list.entries.length || errors > 0;
+  $('make-pdf').disabled = Boolean(problem);
+}
+
+// Why the PDF cannot be made now, or ''.
+function sheetProblem() {
+  if (!list.entries.length) return 'The list is empty. Add words on tab 1 first.';
+  const errors = errorCount();
+  if (errors) return `${errors} word(s) have a red error. Fix them on tab 1 before making the PDF.`;
+  if (settings.sheetType === 'sentences') {
+    const items = sentenceItems(list.entries);
+    if (!items.length) {
+      return 'There are no sentences in the list yet. On tab 1, “Copy AI prompt: example sentences” asks an AI ' +
+        'for a sentence for each word.';
+    }
+    // The sheet also prints the sentences of grey repeats, whose rows show no errors.
+    const missing = [...new Set(items.flatMap(item => [...item.text]).filter(ch => !PUNCTUATION.includes(ch) && !fontChars.has(ch)))];
+    if (missing.length && fontChars.size) {
+      return `A sentence has characters that are not in the app's fonts: ${missing.join(' ')}. Fix it with Edit on tab 1.`;
+    }
+  }
+  return '';
+}
+
+// Tab 2: where the example sentences are printed. A short one (12 boxes or fewer) is printed
+// under its word on the large-box sheet; every one is printed on the sentence sheet.
+function exampleNote() {
+  const withExample = printedEntries(list.entries).filter(entry => entry.example);
+  if (!withExample.length || settings.sheetType === 'sentences') return '';
+  if (settings.sheetType === 'grid' && settings.boxSize === 'large') {
+    const long = withExample.filter(entry => [...entry.example].length > SHORT_EXAMPLE_BOXES).length;
+    return long ? `${long} example sentence(s) have more than ${SHORT_EXAMPLE_BOXES} boxes: they are not printed under ` +
+      'their word. The sentence sheet prints them.' : '';
+  }
+  return `${withExample.length} word(s) have an example sentence: it is printed on the sentence sheet, and under its ` +
+    `word on the grid sheet with large boxes (up to ${SHORT_EXAMPLE_BOXES} boxes).`;
+}
+
+// Sentence sheet: the words without a sentence are not on it.
+function renderNoSentence() {
+  const box = $('no-sentence');
+  box.replaceChildren();
+  if (settings.sheetType !== 'sentences') return;
+  const words = printedEntries(list.entries)
+    .filter(entry => !(entry.depth > 0) && !isSentence(entry.word) && !entry.example)
+    .map(entry => entry.word);
+  if (!words.length) return;
+  box.append(
+    el('p', { class: 'notice' }, `No sentence (${words.length}): ${words.join(', ')}`),
+    el('p', { class: 'hint' }, 'These words are not on the sentence sheet. On tab 1, “Copy AI prompt: example ' +
+      'sentences” asks an AI for a sentence for each of them.'));
 }
 
 // Practice sheet: say which words have no pinyin or no meaning (they still print).
@@ -343,8 +421,15 @@ function practiceOptions(seed) {
   return { box: settings.practiceBox, rounds: settings.rounds, seed, name: list.name || '' };
 }
 
-// What goes on the sheet: every printed entry (not the repeats), with "nǐ → ní" pinyin.
+// The sentence sheet's settings, for the worker.
+function sentenceOptions() {
+  return { box: settings.sentenceBox, copies: settings.sentenceCopies };
+}
+
+// What goes on the sheet: every printed entry (not the repeats), with "nǐ → ní" pinyin. The
+// sentence sheet has every different sentence instead (see sentence-sheet.js).
 function sheetItems() {
+  if (settings.sheetType === 'sentences') return sentenceItems(list.entries);
   return printedEntries(list.entries).map(entry => ({
     word: entry.word, pinyin: pinyinText(entry), meaning: entry.meaning, rows: entry.rows,
     example: entry.example || '', examplePinyin: entry.examplePinyin || '', exampleMeaning: entry.exampleMeaning || '',
@@ -405,8 +490,8 @@ function useResult(result, second = null) {
     return;
   }
   const filling = !second && !result.isReply && allInList(list.entries, entries);
-  // Example sentences longer than 12 boxes are not taken in: they would not fit on their line.
-  // The word stays without one, so the example sentences prompt asks for it again.
+  // Example sentences longer than 30 boxes are not taken in: their pinyin and English would print
+  // too small. The word stays without one, so the example sentences prompt asks for it again.
   const long = dropLongExamples(entries);
   entries = long.entries;
   const longNote = long.dropped.length
@@ -520,14 +605,16 @@ function copyPinyinPrompt() {
     'the AI\u2019s reply into the box at the top and press \u201cRead text\u201d: it fills in your list.', 'ok'));
 }
 
-// The prompt that asks an AI for one example sentence per word at the chosen HSK level, with
-// the words that have none yet added at the end.
+// The prompt that asks an AI for one example sentence per word at the chosen HSK level and
+// length (short: up to 12 boxes; long: up to 30), with the words that have none yet at the end.
 function copyExamplePrompt() {
-  if (!examplePromptText) {
+  const long = settings.exampleLength === 'long';
+  const promptFile = long ? examplePromptTexts.long : examplePromptTexts.short;
+  if (!promptFile) {
     listMessage('The prompt is not loaded yet. Try again in a moment.', 'problem');
     return;
   }
-  const text = examplePrompt(examplePromptText, list.entries, settings.exampleLevel);
+  const text = examplePrompt(promptFile, list.entries, settings.exampleLevel);
   if (!text) {
     const words = list.entries.some(entry => !(entry.depth > 0) && !isSentence(entry.word));
     listMessage(!list.entries.length ? 'The list is empty.'
@@ -535,9 +622,11 @@ function copyExamplePrompt() {
       : 'There is no word to ask about: sentences (and the lines under them) get no example sentence.', 'ok');
     return;
   }
+  const length = long ? 'long sentences, 15\u201325 boxes' : 'short sentences, up to 12 boxes';
   copyText(text, () => listMessage(
-    `Prompt copied (HSK ${settings.exampleLevel}), with the words that have no example sentence yet. Paste it into ` +
-    'an AI chat, then paste the AI\u2019s reply into the box at the top and press \u201cRead text\u201d: it fills in your list.', 'ok'));
+    `Prompt copied (HSK ${settings.exampleLevel}, ${length}), with the words that have no example sentence yet. ` +
+    'Paste it into an AI chat, then paste the AI\u2019s reply into the box at the top and press \u201cRead text\u201d: it ' +
+    'fills in your list.', 'ok'));
 }
 
 // ---------------------------------------------------------------------------------------
@@ -668,7 +757,7 @@ function onEditSubmit(event) {
     return;
   }
   if ([...example].length > EXAMPLE_MAX_BOXES) {
-    problem(`The example sentence has ${[...example].length} boxes; at most ${EXAMPLE_MAX_BOXES} fit on its line. ` +
+    problem(`The example sentence has ${[...example].length} boxes; at most ${EXAMPLE_MAX_BOXES} print well. ` +
       'Shorten it, or empty the box and use \u201cCopy AI prompt: example sentences\u201d.');
     return;
   }
@@ -740,7 +829,7 @@ function startWorker() {
 }
 
 function makePdf() {
-  if (!list.entries.length || errorCount()) return;
+  if (sheetProblem()) return;
   pdfBlob = null;
   $('save-pdf').hidden = true;
   $('make-pdf').disabled = true;
@@ -753,13 +842,15 @@ function makePdf() {
     boxSize: settings.boxSize,
     // A new random order of the mixed rounds every time the PDF is made.
     practice: practiceOptions(Math.floor(Math.random() * 2 ** 32)),
+    sentences: sentenceOptions(),
     title: list.name || 'Untitled',
   });
 }
 
 function savePdf() {
   if (!pdfBlob) return;
-  const name = `${safeFileName(list.name || 'Untitled')}_${pdfKind === 'practice' ? 'practice' : 'grid'}.pdf`;
+  const kind = pdfKind === 'practice' || pdfKind === 'sentences' ? pdfKind : 'grid';
+  const name = `${safeFileName(list.name || 'Untitled')}_${kind}.pdf`;
   saveFile(pdfBlob, name).catch(error => {
     $('progress').textContent = `Could not save: ${error.message}`;
     $('progress').className = 'message problem';
@@ -828,20 +919,22 @@ function lines(text) {
 }
 
 async function loadData() {
-  const [commonText, fontText, prompt, sentencePrompt, pinyinPromptFile, examplePromptFile] = await Promise.all([
+  const [commonText, fontText, prompt, sentencePrompt, pinyinPromptFile, shortExamples, longExamples] = await Promise.all([
     loadText('data/common3500.txt'),
     loadText('data/font-chars.txt'),
     loadText('prompts/worksheet.txt'),
     loadText('prompts/sentences.txt'),
     loadText('prompts/pinyin-meaning.txt'),
     loadText('prompts/examples.txt'),
+    loadText('prompts/examples-long.txt'),
   ]);
   common = new Set(lines(commonText));
   fontChars = new Set(lines(fontText));
   promptText = prompt;
   sentencePromptText = sentencePrompt;
   pinyinPromptText = pinyinPromptFile;
-  examplePromptText = examplePromptFile;
+  examplePromptTexts.short = shortExamples;
+  examplePromptTexts.long = longExamples;
 }
 
 function wireUp() {
@@ -878,6 +971,11 @@ function wireUp() {
     settings.exampleLevel = Number($('example-level').value) || 1;
     saveSettings(settings);
   });
+  $('example-length').value = settings.exampleLength === 'long' ? 'long' : 'short';
+  $('example-length').addEventListener('change', () => {
+    settings.exampleLength = $('example-length').value === 'long' ? 'long' : 'short';
+    saveSettings(settings);
+  });
   $('clear-list').addEventListener('click', () => {
     if (list.entries.length && !window.confirm('Remove all words from the list?')) return;
     list = { name: '', entries: [], notices: [] };
@@ -904,6 +1002,18 @@ function wireUp() {
     let n = Math.floor(Number($('rounds').value));
     if (!Number.isFinite(n)) n = 3;
     settings.rounds = Math.min(5, Math.max(1, n));
+    saveSettings(settings);
+    listChanged();
+  });
+  for (const radio of document.querySelectorAll('input[name="sentence-box"]')) {
+    radio.addEventListener('change', () => {
+      settings.sentenceBox = Number(radio.value);
+      saveSettings(settings);
+      listChanged();
+    });
+  }
+  $('sentence-copies').addEventListener('change', () => {
+    settings.sentenceCopies = clampCopies($('sentence-copies').value);
     saveSettings(settings);
     listChanged();
   });

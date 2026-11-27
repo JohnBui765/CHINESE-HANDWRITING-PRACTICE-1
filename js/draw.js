@@ -24,6 +24,21 @@ function line(page, l, style) {
   });
 }
 
+// A text in parts with their own font and size, side by side on one baseline (the sentence
+// sheet's label: the phrase in KaiTi, then its pinyin and meaning in the print font). When the
+// whole is wider than maxWidth, every part shrinks by the same amount.
+function drawRuns(page, t, fonts) {
+  const natural = t.runs.reduce((sum, run) => sum + fonts[run.font].widthOfTextAtSize(run.text, run.size), 0);
+  const scale = t.maxWidth && natural > t.maxWidth ? t.maxWidth / natural : 1;
+  let x = t.x;
+  for (const run of t.runs) {
+    const font = fonts[run.font];
+    const size = run.size * scale;
+    page.drawText(run.text, { x, y: t.y, size, font, color: colour(t.color) });
+    x += font.widthOfTextAtSize(run.text, size);
+  }
+}
+
 // fontBytes = { kai, print } (ArrayBuffer or Uint8Array of the .ttf files).
 // Returns the PDF as a Uint8Array. options.subsetFonts = false is only for tests.
 export async function drawSheet(layout, fontBytes, title = 'Hanzi Grid', options = {}) {
@@ -63,13 +78,18 @@ export async function drawSheet(layout, fontBytes, title = 'Hanzi Grid', options
     // 3. the solid grid
     for (const l of p.grid) line(page, l, style.grid);
 
-    // 4. block lines (small boxes), cut lines (large boxes), answer lines (practice sheet);
-    //    each kind has its own style in layout.style
+    // 4. block lines (small boxes), cut lines (large boxes, sentence sheet), answer lines
+    //    (practice sheet), phrase underlines (sentence sheet); each kind has its own style in
+    //    layout.style
     for (const m of p.marks) line(page, m, style[m.kind]);
 
     // 5. header, page numbers, labels and example sentences; shrink a text that is wider than
     //    its space
     for (const t of p.texts) {
+      if (t.runs) {
+        drawRuns(page, t, fonts);
+        continue;
+      }
       const font = fonts[t.font];
       let size = t.size;
       const natural = font.widthOfTextAtSize(t.text, size);

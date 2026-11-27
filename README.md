@@ -88,23 +88,31 @@ Choose one way to bring in words:
   fills what is missing (and the syllables taken from a word); pinyin and meanings you typed
   yourself are kept.
 - **Example sentences** help you remember a word in context. Choose your level next to
-  **Copy AI prompt: example sentences** (HSK 1–6), press the button, paste the prompt into an
-  AI chat, then paste the AI's reply into the box at the top and press **Read text**. Every
-  word without a sentence gets one short sentence with its pinyin and English, shown under the
-  word with the word **underlined** (check that the underline is under the same characters as
-  the word). The button asks only for words that have no sentence yet, and filling in never
-  replaces a sentence you already have. **Edit** lets you type, change or empty a sentence.
-  - A sentence has **at most 12 boxes** (each character and each punctuation mark is one box):
-    longer ones are not added, and the message names the word. Press the button again to get a
-    new one. (12 boxes fit on one line under the grid, and in one row of boxes if you want to
-    copy the sentence by hand.)
+  **Copy AI prompt: example sentences** (HSK 1–6) and the **length**, press the button, paste
+  the prompt into an AI chat, then paste the AI's reply into the box at the top and press
+  **Read text**. Every word without a sentence gets one sentence with its pinyin and English,
+  shown under the word with the word **underlined** (check that the underline is under the same
+  characters as the word). The button asks only for words that have no sentence yet, and
+  filling in never replaces a sentence you already have. **Edit** lets you type, change or empty
+  a sentence.
+  - **Short** (the usual choice): 5–10 boxes, at most 12 (each character and each punctuation
+    mark is one box). A short sentence is printed under its word on the large-box sheet and on
+    the sentence sheet.
+  - **Long**: 15–25 boxes, at most 30, for practising longer sentences on the **sentence
+    sheet** (see below). A sentence of more than 12 boxes is too long to print under its word,
+    so the check screen says "printed on the sentence sheet only" next to it. A word has one
+    sentence: to swap a short one for a long one, empty it with **Edit** first.
+  - A sentence of more than 30 boxes is not added, and the message names the word. Press the
+    button again to get a new one. (With 30 boxes the pinyin and English still print at a
+    readable size.)
   - Orange: the AI was not sure, the sentence does not contain the word, the pinyin or the
     English is missing or does not fit, an unusual character, or a long English translation.
-  - On the **large-box** sheet each sentence is written in the handwriting font (KaiTi) in its
-    own row, right under the word's two model rows, so you can copy it in the empty rows below.
-    It is also printed small, with its pinyin and English, under the word's boxes. The
+  - On the **large-box** sheet each short sentence is written in the handwriting font (KaiTi)
+    in its own row, right under the word's two model rows, so you can copy it in the empty rows
+    below. It is also printed small, with its pinyin and English, under the word's boxes. The
     sentence row is an extra row: with **6** empty rows each such word takes a whole page;
-    choose **5** to keep two words on a page. The other sheets do not show sentences.
+    choose **5** to keep two words on a page. The small-box sheet and the practice sheet do not
+    show sentences.
 - **Grey rows** are repeats: every word or character is printed only the first time it appears
   (十 in 二十, 三十, 四十… is printed once). The grey rows stay so you can still read their
   pinyin (一 is *yí* in 一个 but *yì* in 一百). **Print again** prints one anyway.
@@ -116,8 +124,9 @@ Choose one way to bring in words:
 1. Choose the box size:
    - **Small boxes**: 10 mm, 18 per row, 26 rows per page, no pinyin.
    - **Large boxes**: 15 mm, 12 per row, a line above each word with its pinyin and meaning. A
-     word's example sentence (if it has one) is written in KaiTi in a row under the model rows,
-     and printed small with its pinyin and English under the word's boxes, the word underlined.
+     word's short example sentence (if it has one) is written in KaiTi in a row under the model
+     rows, and printed small with its pinyin and English under the word's boxes, the word
+     underlined.
    - A sentence longer than a row carries on in the next row; each punctuation mark gets its
      own box, as on Chinese composition paper.
 2. Press **Make PDF**, wait for "Done", then press **Save PDF**.
@@ -142,6 +151,28 @@ Words without pinyin or meaning still print; tab 2 lists them so you can add the
 A sentence (or a word too long for a row) gets a whole row: its boxes across the page, with the
 pinyin and translation under them.
 
+### The sentence sheet
+
+For practising whole sentences. On tab 2, choose **Sheet type → Sentence sheet**:
+
+- Every sentence of your list gets its own block, once (the same sentence under two words is
+  printed once). The words themselves and their characters are not printed.
+- Above the boxes: the word the sentence was written for, in KaiTi, with its pinyin and meaning.
+  Its boxes are **underlined** in the sentence, so you can find it by its shape.
+- Then the sentence in KaiTi with the print form under it (a long sentence carries on to the
+  next row), then empty rows to copy it, and under the boxes its pinyin and English (on two
+  lines for a sentence of more than 15 boxes).
+- Sentences from **Copy AI prompt: sentences** (a worksheet's sentences) are printed too, with
+  their chunks above them in KaiTi.
+- **Box size**: 15 mm (12 per row), 12 mm (15 per row, best for long sentences) or 10 mm (18 per
+  row). **Copies of each sentence**: 1–6; a sentence gets fewer when they would not fit on one
+  page.
+- Paper, with 2 copies: sentences of up to 12 boxes fit 3 per page in 15 mm boxes (4 in 12 or
+  10 mm); longer ones 1 per page in 15 mm boxes, 2 per page in 12 mm boxes.
+- Tab 2 lists the words that have no sentence yet: **Copy AI prompt: example sentences** on tab
+  1 asks for them.
+- The file is called `<list name>_sentences.pdf`.
+
 ---
 
 ## 3. Updates
@@ -150,8 +181,9 @@ When a new version is published, it is used the **next time you open the app aft
 its windows** (on iPhone: swipe the app away, then open it again).
 
 A list saved with example sentences needs the version that has them: an older version reads the
-sentences as extra words. Update the app on every device (close and reopen it) before opening
-such a list there.
+sentences as extra words. A list with **long** sentences (more than 12 boxes) needs the version
+with the sentence sheet: an older version leaves those sentences out. Update the app on every
+device (close and reopen it) before opening such a list there.
 
 ---
 
@@ -165,6 +197,7 @@ such a list there.
       appear.
 - [ ] Make a sheet with **small** and with **large** boxes; **Save PDF** → **Save to Files**, and
       **Save PDF** → **Print**.
+- [ ] Choose **Sentence sheet** and make a PDF of a list with example sentences.
 
 ---
 

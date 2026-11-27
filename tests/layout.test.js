@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  layoutSheet, emptyRows, labelText, exampleText, exampleUnderline, tooLongForPage, MM, PAGE_HEIGHT, HEADER_TEXT,
+  layoutSheet, emptyRows, labelText, exampleText, exampleUnderline, exampleRows, tooLongForPage, MM, PAGE_HEIGHT, HEADER_TEXT,
 } from '../js/layout.js';
 
 const item = (word, rows, pinyin = '', meaning = '') => ({ word, pinyin, meaning, rows });
@@ -178,6 +178,37 @@ test('large boxes: words per page with a sentence row (rows 1 → 3, 3 → 2, 5 
     .blocks.filter(b => b.page === 0).length;
   assert.deepEqual([1, 3, 5, 6, 'Page'].map(rows => perPage(rows, '你去哪儿？')), [3, 2, 2, 1, 1]);
   assert.deepEqual([1, 3, 5, 6, 'Page'].map(rows => perPage(rows, '')), [4, 2, 2, 2, 1]);   // without: unchanged
+});
+
+test('large boxes: an example sentence of more than 12 boxes is not printed under its word (only on the sentence sheet)', () => {
+  const twelve = '我们下午三点在学校见面。';                                     // 12 boxes: printed
+  const thirteen = '我们下午三点在学校见面吧。';                                 // 13 boxes: not printed
+  const thirty = '我们明天下午三点在学校门口见面，然后一起去图书馆看书，好吗？';   // 30 boxes: not printed
+  assert.deepEqual([twelve, thirteen, thirty].map(s => [...s].length), [12, 13, 30]);
+  const word = (example, rows = 3) => ({
+    ...item('见面', rows, 'jiànmiàn', 'to meet'), example, examplePinyin: 'Wǒmen …', exampleMeaning: 'We meet …',
+  });
+  assert.deepEqual([twelve, thirteen, thirty].map(s => exampleRows(word(s), 'large')), [1, 0, 0]);
+  assert.deepEqual([twelve, thirteen, thirty].map(s => exampleRows(word(s), 'small')), [0, 0, 0]);
+  const without = layoutSheet([word('')], 'large');
+  for (const long of [thirteen, thirty]) {
+    // Exactly the sheet of the word without a sentence: no sentence row, no small line.
+    const layout = layoutSheet([word(long)], 'large');
+    assert.deepEqual(layout, without, `${[...long].length} boxes`);
+    assert.deepEqual(layout.blocks.map(b => b.rows), [2 + 3]);
+    assert.deepEqual(layout.pages[0].texts.map(t => t.text), ['见面   jiànmiàn   - to meet']);   // only the label
+    assert.equal(layout.pages[0].chars.length, 2 * 2, 'only the model rows have characters');
+    // "Page" is still 15 empty rows: 2 + 15 = 17 rows, a whole page.
+    assert.equal(emptyRows('Page', 'large', 1, exampleRows(word(long), 'large')), 15);
+    assert.deepEqual(layoutSheet([word(long, 'Page')], 'large').blocks.map(b => b.rows), [17]);
+  }
+  // The 12-box sentence still gets its own row and its small line under the grid.
+  const short = layoutSheet([word(twelve)], 'large');
+  assert.deepEqual(short.blocks.map(b => b.rows), [2 + 1 + 3]);
+  assert.equal(short.pages[0].chars.length, 2 * 2 + 12);
+  assert.deepEqual(short.pages[0].texts.filter(t => t.size === 10).map(t => t.text), [`${twelve}   Wǒmen …   - We meet …`]);
+  assert.equal(emptyRows('Page', 'large', 1, exampleRows(word(twelve), 'large')), 14);
+  assert.deepEqual(layoutSheet([word(twelve, 'Page')], 'large').blocks.map(b => b.rows), [17]);
 });
 
 test('example line: unknown parts are left out; no underline when the word is not in the sentence', () => {

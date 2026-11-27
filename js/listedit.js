@@ -277,9 +277,10 @@ function fillExample(entry, source) {
   return more ? 'more' : '';
 }
 
-// Example sentences longer than EXAMPLE_MAX_BOXES are not taken into the list: they would not
-// fit on their line under the grid. Returns { entries, dropped }: copies of the entries without
-// those sentences (the others are unchanged), and the words that lost one (each word once).
+// Example sentences longer than EXAMPLE_MAX_BOXES (30) are not taken into the list: their
+// pinyin and English would print too small on the sentence sheet. Returns { entries, dropped }:
+// copies of the entries without those sentences (the others are unchanged), and the words that
+// lost one (each word once).
 export function dropLongExamples(entries) {
   const dropped = [];
   const out = entries.map(entry => {

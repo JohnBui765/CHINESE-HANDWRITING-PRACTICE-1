@@ -1,12 +1,14 @@
 // The worker that builds the PDF, so the page never freezes.
-// The page sends:   { items, sheetType, boxSize, practice, title }
-//   sheetType "grid" uses layout.js; "practice" uses practice.js with practice = { box, rounds, seed, name }
+// The page sends:   { items, sheetType, boxSize, practice, sentences, title }
+//   sheetType "grid" uses layout.js; "practice" uses practice.js with practice = { box, rounds, seed, name };
+//   "sentences" uses sentence-sheet.js with sentences = { box, copies }
 // The worker sends: { type: 'progress', text }, then { type: 'done', pdf, pages }
 //                   or { type: 'error', message }
 // This is the browser version of the worker / queue / poll pattern in reference/img2word.py.
 
 import { layoutSheet } from './layout.js';
 import { layoutPractice } from './practice.js';
+import { layoutSentences } from './sentence-sheet.js';
 import { drawSheet } from './draw.js';
 
 let fontBytes = null;   // loaded once, then reused for every PDF
@@ -29,11 +31,14 @@ async function loadFonts() {
 }
 
 self.onmessage = async event => {
-  const { items, sheetType, boxSize, practice, title } = event.data;
+  const { items, sheetType, boxSize, practice, sentences, title } = event.data;
   try {
     self.postMessage({ type: 'progress', text: 'Loading the fonts…' });
     const fonts = await loadFonts();
-    const layout = sheetType === 'practice' ? layoutPractice(items, practice) : layoutSheet(items, boxSize);
+    let layout;
+    if (sheetType === 'practice') layout = layoutPractice(items, practice);
+    else if (sheetType === 'sentences') layout = layoutSentences(items, sentences);
+    else layout = layoutSheet(items, boxSize);
     self.postMessage({ type: 'progress', text: `Drawing ${layout.pages.length} page(s)…` });
     const pdf = await drawSheet(layout, fonts, title);
     // The second argument hands the bytes over instead of copying them.

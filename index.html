@@ -77,6 +77,11 @@
             <option value="5">HSK 5</option>
             <option value="6">HSK 6</option>
           </select>
+          <label for="example-length">length</label>
+          <select id="example-length">
+            <option value="short">short (up to 12 boxes)</option>
+            <option value="long">long (up to 30 boxes)</option>
+          </select>
         </div>
         <p id="list-message" class="message" role="status" aria-live="polite"></p>
         <div class="buttons">
@@ -99,6 +104,8 @@
             <span><b>Grid sheet</b> — each word, then empty rows to copy it</span></label>
           <label class="choice"><input type="radio" name="sheet-type" value="practice">
             <span><b>Practice sheet</b> — model list, side B only, mixed rounds</span></label>
+          <label class="choice"><input type="radio" name="sheet-type" value="sentences">
+            <span><b>Sentence sheet</b> — each sentence with its phrase above it, then empty rows to copy it</span></label>
         </fieldset>
 
         <div id="grid-options">
@@ -107,7 +114,7 @@
             <label class="choice"><input type="radio" name="box-size" value="small">
               <span><b>Small boxes</b> — 10 mm, 18 columns, no pinyin</span></label>
             <label class="choice"><input type="radio" name="box-size" value="large">
-              <span><b>Large boxes</b> — 15 mm, 12 columns, with pinyin, meaning and example sentence</span></label>
+              <span><b>Large boxes</b> — 15 mm, 12 columns, with pinyin, meaning and short example sentences</span></label>
           </fieldset>
           <div class="setting">
             <label for="default-rows">Empty rows for new words</label>
@@ -131,6 +138,23 @@
             <input id="rounds" type="number" min="1" max="5" inputmode="numeric">
           </div>
           <div id="missing"></div>
+        </div>
+
+        <div id="sentence-options" hidden>
+          <fieldset>
+            <legend>Box size</legend>
+            <label class="choice"><input type="radio" name="sentence-box" value="15">
+              <span><b>15 mm</b> — 12 boxes per row, the biggest</span></label>
+            <label class="choice"><input type="radio" name="sentence-box" value="12">
+              <span><b>12 mm</b> — 15 per row, best for long sentences</span></label>
+            <label class="choice"><input type="radio" name="sentence-box" value="10">
+              <span><b>10 mm</b> — 18 per row, saves the most paper</span></label>
+          </fieldset>
+          <div class="setting">
+            <label for="sentence-copies">Copies of each sentence (1–6)</label>
+            <input id="sentence-copies" type="number" min="1" max="6" inputmode="numeric">
+          </div>
+          <div id="no-sentence"></div>
         </div>
         <div class="buttons">
           <button type="button" id="make-pdf" class="primary">Make PDF</button>

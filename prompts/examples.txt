@@ -10,7 +10,7 @@ THE SENTENCE
 3. Use the word exactly as it is written in the list, in one piece, in its most common
    meaning. Never change, split or replace its characters.
 4. Short: 5 to 10 boxes, never more than 12. Each Chinese character is one box, and so is
-   each punctuation mark. The app refuses longer sentences.
+   each punctuation mark. Longer sentences do not fit under the word on the sheet.
 5. Simplified characters and Chinese punctuation; end with 。？ or ！. Write numbers in
    Chinese characters (三, not 3).
 

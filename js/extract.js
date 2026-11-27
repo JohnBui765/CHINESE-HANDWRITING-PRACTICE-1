@@ -71,9 +71,14 @@ const ARROW = /\s*(?:→|->|=>|⟶|⇒)\s*/;
 // "= 我有一个女朋友。 | Wó yǒu yí ge nǚ péngyou. | I have a girlfriend.": the example sentence
 // of the line above it. Not "=>" (an arrow) and not "===" (a Markdown underline).
 const EXAMPLE_LINE = /^=(?![=>])\s*(.*)$/;
-// An example sentence has at most this many boxes (characters and punctuation marks): it must
-// fit on its one line under the word's grid, and in one row of large boxes when copied by hand.
-export const EXAMPLE_MAX_BOXES = 12;
+// An example sentence has at most this many boxes (characters and punctuation marks). Longer
+// ones are not taken in: on the sentence sheet their pinyin and English would print too small
+// (measured with the print font: 30 boxes keep both at 9 pt or more).
+export const EXAMPLE_MAX_BOXES = 30;
+// An example sentence of at most this many boxes is "short": it also fits on its line under the
+// word's grid on the large-box sheet (12 boxes print there at 8.4–10 pt; 16 would need 7 pt) and
+// in one row of large boxes. A longer one is printed on the sentence sheet only.
+export const SHORT_EXAMPLE_BOXES = 12;
 
 // A line that opens or closes a Markdown code block: ``` or ~~~ (maybe with a language name).
 const FENCE_LINE = /^(```|~~~)[\w-]*\s*$/;

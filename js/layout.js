@@ -3,7 +3,7 @@
 // Everything here is in PDF points, measured from the BOTTOM-left corner of the page
 // (the same as reportlab and pdf-lib).
 
-import { isSentence, chineseChars, PUNCTUATION } from './extract.js';
+import { isSentence, chineseChars, PUNCTUATION, SHORT_EXAMPLE_BOXES } from './extract.js';
 
 // The font of a character in the KaiTi row. Punctuation comes from the print font: its marks
 // sit where mainland China writes them (。and ， in the bottom-left corner of the box); the
@@ -111,10 +111,13 @@ export function exampleUnderline(item) {
 }
 
 // Large boxes write a word's example sentence in KaiTi, one character per box, on its own row
-// right under the model rows (12 boxes at most: one row). Small boxes do not.
+// right under the model rows. Only a short sentence (12 boxes at most: one row) is printed
+// there; a longer one is printed on the sentence sheet only. Small boxes print none.
 export function exampleRows(item, boxSize) {
   if (boxSize !== 'large' || !item.example) return 0;
-  return Math.ceil([...item.example].length / SIZES.large.columns);
+  const boxes = [...item.example].length;
+  if (boxes > SHORT_EXAMPLE_BOXES) return 0;
+  return Math.ceil(boxes / SIZES.large.columns);
 }
 
 // The rows of one block: model lines (KaiTi + print each), the example sentence's row and the
@@ -132,7 +135,8 @@ function newPage() {
 
 // Characters of one word, one per cell: a KaiTi row with the print row under it, and so on for
 // every `columns` characters. [...word] keeps characters outside the BMP whole.
-function addModelRows(page, word, x0, rowTop, box, columns) {
+// (The sentence sheet, js/sentence-sheet.js, uses it too.)
+export function addModelRows(page, word, x0, rowTop, box, columns) {
   [...word].forEach((ch, i) => {
     const cx = x0 + (i % columns + 0.5) * box;
     const top = rowTop - 2 * Math.floor(i / columns) * box;
@@ -277,12 +281,14 @@ function layoutLarge(items) {
       out.grid.push({ x1: x, y1: top, x2: x, y2: top - rows * box });
     }
     addModelRows(out, item.word, x0, top, box, size.columns);
-    if (item.example) {
+    // Only a short example sentence is printed under the word (see exampleRows).
+    const withExample = exampleRows(item, 'large') > 0;
+    if (withExample) {
       addSentenceRows(out, item.example, x0, top - 2 * modelLines(item.word, 'large') * box, box, size.columns);
     }
     blocks.push({ page: pages.length - 1, gridTopMm, rows });
     lastBottom = gridTopMm + rows * boxMm;
-    if (item.example) {
+    if (withExample) {
       out.texts.push({
         text: exampleText(item), font: 'print', size: EXAMPLE_SIZE, color: '#000000', align: 'left',
         x: x0, y: fromTop(lastBottom + GRID_TO_EXAMPLE), maxWidth: size.columns * box,
@@ -294,8 +300,9 @@ function layoutLarge(items) {
 }
 
 // items = [{ word, pinyin, meaning, rows, example?, examplePinyin?, exampleMeaning? }],
-// boxSize = "small" | "large" (only large boxes print the example sentence: in KaiTi on its
-// own row under the model rows, and as a small line with pinyin and English under the grid).
+// boxSize = "small" | "large" (only large boxes print the example sentence, and only a short
+// one of 12 boxes or fewer: in KaiTi on its own row under the model rows, and as a small line
+// with pinyin and English under the grid).
 // Returns { boxSize, style, pages, blocks }. Each page lists, in drawing order:
 // crosses (dashed), chars (cell centres), grid (solid), marks (block/cut lines), texts
 // (a text may have `underline`: { start, end } of the characters to underline).

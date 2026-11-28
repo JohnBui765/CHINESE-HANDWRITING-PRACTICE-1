@@ -66,23 +66,10 @@
           <button type="button" id="split-all">Split all into characters</button>
           <button type="button" id="copy-pinyin-prompt">Copy AI prompt: pinyin &amp; meaning</button>
         </div>
-        <div class="buttons setting">
+        <div class="buttons">
           <button type="button" id="copy-example-prompt">Copy AI prompt: example sentences</button>
-          <label for="example-level">at level</label>
-          <select id="example-level">
-            <option value="1">HSK 1</option>
-            <option value="2">HSK 2</option>
-            <option value="3">HSK 3</option>
-            <option value="4">HSK 4</option>
-            <option value="5">HSK 5</option>
-            <option value="6">HSK 6</option>
-          </select>
-          <label for="example-length">length</label>
-          <select id="example-length">
-            <option value="short">short (up to 12 boxes)</option>
-            <option value="long">long (up to 30 boxes)</option>
-          </select>
         </div>
+        <p id="example-settings" class="hint"></p>
         <p id="list-message" class="message" role="status" aria-live="polite"></p>
         <div class="buttons">
           <button type="button" id="save-list">Save list</button>
@@ -150,10 +137,38 @@
             <label class="choice"><input type="radio" name="sentence-box" value="10">
               <span><b>10 mm</b> — 18 per row, saves the most paper</span></label>
           </fieldset>
+          <fieldset>
+            <legend>Length of each sentence</legend>
+            <label class="choice"><input type="radio" name="example-lines" value="1">
+              <span><b>1 line</b> — every sentence fits one row of boxes</span></label>
+            <label class="choice"><input type="radio" name="example-lines" value="2">
+              <span><b>2 lines</b> — longer sentences that fill two rows</span></label>
+          </fieldset>
           <div class="setting">
             <label for="sentence-copies">Copies of each sentence (1–6)</label>
             <input id="sentence-copies" type="number" min="1" max="6" inputmode="numeric">
           </div>
+          <div class="setting">
+            <label for="example-count">Example sentences per phrase</label>
+            <select id="example-count">
+              <option value="1">1</option>
+              <option value="2">2</option>
+              <option value="3">3</option>
+            </select>
+            <label for="example-level">at level</label>
+            <select id="example-level">
+              <option value="1">HSK 1</option>
+              <option value="2">HSK 2</option>
+              <option value="3">HSK 3</option>
+              <option value="4">HSK 4</option>
+              <option value="5">HSK 5</option>
+              <option value="6">HSK 6</option>
+            </select>
+          </div>
+          <div class="buttons">
+            <button type="button" id="copy-example-prompt-2">Copy AI prompt: example sentences</button>
+          </div>
+          <p id="sentence-message" class="message" role="status" aria-live="polite"></p>
           <div id="no-sentence"></div>
         </div>
         <div class="buttons">

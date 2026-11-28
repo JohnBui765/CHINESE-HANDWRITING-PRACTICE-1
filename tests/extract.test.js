@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   readText,
+  examplesOf,
   isReply,
   readReply,
   compareReplies,
@@ -728,8 +729,10 @@ describe('review of the parts change', () => {
 });
 
 describe('example sentences ("= " lines)', () => {
-  const ex = e => e.example === undefined ? '-'
-    : `${e.example}|${e.examplePinyin}|${e.exampleMeaning}${e.exampleUnsure ? ' ?' : ''}`;
+  // An entry's sentences as one string: "text|pinyin|English ?" each, joined by " / "; "-" for none.
+  const ex = e => examplesOf(e).length
+    ? examplesOf(e).map(s => `${s.text}|${s.pinyin}|${s.meaning}${s.unsure ? ' ?' : ''}`).join(' / ') : '-';
+  const texts = e => examplesOf(e).map(s => s.text);
   const LESSON = [
     '# Bài 5',
     '女朋友 | nǚ péngyou | girlfriend',
@@ -740,7 +743,7 @@ describe('example sentences ("= " lines)', () => {
     '哪',
   ].join('\n');
 
-  test('an "= " line is the example sentence of the line right above it, a word or a part', () => {
+  test('an "= " line is an example sentence of the line right above it, a word or a part', () => {
     const result = readText(LESSON);
     // 朋 lost its ">", but the "= " lines in between do not stop it from being found as a part.
     assert.deepEqual(result.entries.map(e => `${'>'.repeat(e.depth)}${e.word}`), ['女朋友', '>女', '>朋', '哪']);
@@ -752,7 +755,7 @@ describe('example sentences ("= " lines)', () => {
     assert.equal(result.lines, 2);   // "= " lines are not word lines
   });
 
-  test('in a fenced AI reply: " ?" flag, a question, one sentence per word, a total without them', () => {
+  test('in a fenced AI reply: " ?" flag, a question, up to three sentences per word, a total without them', () => {
     const result = readText([
       'Here is the answer:', '```', '# Bài 9',
       '1 | 你 | nǐ | you',
@@ -760,12 +763,15 @@ describe('example sentences ("= " lines)', () => {
       '2 | 好 | hǎo | good',
       '= 我很好。 | Wǒ hén hǎo. | I am very well. ?',
       '= 好吃。 | Hǎochī. | Tasty.',
+      '= 我很好。 | Wǒ hén hǎo. | I am very well.',   // the same sentence again: kept once
+      '= 好的。 | Hǎo de. | OK.',
+      '= 好不好？ | Hǎo bu hǎo? | Is it OK?',          // a fourth: ignored
       '# total: 2', '```',
     ].join('\n'));
     assert.equal(result.isReply, true);
     assert.deepEqual(result.entries.map(ex), [
       '你去哪儿？|Nǐ qù nǎr?|Where are you going?',
-      '我很好。|Wǒ hén hǎo.|I am very well. ?',
+      '我很好。|Wǒ hén hǎo.|I am very well. ? / 好吃。|Hǎochī.|Tasty. / 好的。|Hǎo de.|OK.',
     ]);
     assert.deepEqual([result.total, result.lines], [2, 2]);
   });
@@ -776,36 +782,65 @@ describe('example sentences ("= " lines)', () => {
     assert.equal(ex(result.entries[0]), '你去哪儿？||');
   });
 
-  test('a code block of bare words and "= " lines is read alone; a repeat gives its sentence to the first', () => {
+  test('a code block of bare words and "= " lines is read alone; a repeat gives its sentences to the first', () => {
     const fenced = readText('Sure! 你好\n```\n女朋友\n= 我有一个女朋友。 | Wó yǒu yí ge nǚ péngyou. | I have a girlfriend.\n```\nHope it helps. 再见');
     assert.deepEqual(words(fenced), ['女朋友']);
-    assert.equal(fenced.entries[0].example, '我有一个女朋友。');
-    const repeated = readText('猫 | māo | cat\n狗 | gǒu | dog\n猫\n= 我喜欢猫。 | Wó xǐhuan māo. | I like cats.');
+    assert.deepEqual(texts(fenced.entries[0]), ['我有一个女朋友。']);
+    const repeated = readText('猫 | māo | cat\n= 猫很小。 | Māo hěn xiǎo. | The cat is small.\n狗 | gǒu | dog\n猫\n= 我喜欢猫。 | Wó xǐhuan māo. | I like cats.');
     assert.deepEqual(words(repeated), ['猫', '狗']);
     assert.equal(repeated.removed, 1);
-    assert.equal(repeated.entries[0].example, '我喜欢猫。');
+    assert.deepEqual(texts(repeated.entries[0]), ['猫很小。', '我喜欢猫。']);
   });
 
-  test('saved lists keep example sentences (toLessonText, then read back)', () => {
+  test('copies of a word ("> 熊猫" under 熊猫, ">> 熊猫") give it a 2nd and 3rd sentence; two equal parts stay parts', () => {
+    const text = [
+      '熊猫 | xióngmāo | panda', '= 熊猫在吃竹子。 | Xióngmāo zài chī zhúzi. | The panda is eating bamboo.',
+      '> 熊猫 | xióngmāo | panda', '= 你见过熊猫吗？ | Nǐ jiànguo xióngmāo ma? | Have you ever seen a panda?',
+      '>> 熊猫 | xióngmāo | panda', '= 我们去看熊猫吧！ | Wǒmen qù kàn xióngmāo ba! | Let us go and see the pandas!',
+      '姐姐 | jiějie | older sister', '> 姐 | jiě | older sister', '> 姐 | jiě → jie | older sister',
+      '= 我姐姐是老师。 | Wǒ jiějie shì lǎoshī. | My older sister is a teacher.',
+    ].join('\n');
+    const result = readText(text);
+    assert.deepEqual(result.entries.map(e => `${'>'.repeat(e.depth)}${e.word}`), ['熊猫', '姐姐', '>姐', '>姐']);
+    assert.deepEqual(texts(result.entries[0]), ['熊猫在吃竹子。', '你见过熊猫吗？', '我们去看熊猫吧！']);
+    assert.deepEqual(texts(result.entries[3]), ['我姐姐是老师。']);   // the sentence of the second 姐
+    assert.equal(result.lines, 2);
+    // Copied from a chat app the ">" marks are lost: the copies are then repeats of the word, and
+    // give it their sentences all the same.
+    const lost = readText(text.replace(/^>+ /gm, ''));
+    assert.deepEqual(lost.entries.map(e => `${'>'.repeat(e.depth)}${e.word}`), ['熊猫', '姐姐', '>姐', '>姐']);
+    assert.deepEqual(texts(lost.entries[0]), ['熊猫在吃竹子。', '你见过熊猫吗？', '我们去看熊猫吧！']);
+  });
+
+  test('saved lists keep every example sentence (toLessonText, then read back)', () => {
     const entries = readText(LESSON).entries;
     const text = toLessonText('Bài 5', entries);
     assert.ok(text.startsWith('# Bài 5\n女朋友 | nǚ péngyou | girlfriend\n' +
       '= 我有一个女朋友。 | Wó yǒu yí ge nǚ péngyou. | I have a girlfriend.\n> 女 | nǚ | woman\n= 她是女老师。'), text);
     assert.deepEqual(readText(text).entries.map(ex), entries.map(ex));
     // Without pinyin, the English keeps its column.
-    const only = toLessonText('x', [{ word: '猫', depth: 0, pinyin: '', said: '', meaning: '', example: '我喜欢猫。', examplePinyin: '', exampleMeaning: 'I like cats.' }]);
+    const cat = sentences => [{ word: '猫', depth: 0, pinyin: '', said: '', meaning: '', examples: sentences }];
+    const only = toLessonText('x', cat([{ text: '我喜欢猫。', pinyin: '', meaning: 'I like cats.' }]));
     assert.equal(only, '# x\n猫\n= 我喜欢猫。 |  | I like cats.\n');
     assert.equal(ex(readText(only).entries[0]), '我喜欢猫。||I like cats.');
     // With no other column anywhere, the "|" keeps the list in the lesson format when read back.
-    const bare = toLessonText('x', [{ word: '猫', depth: 0, pinyin: '', said: '', meaning: '', example: '我喜欢猫。', examplePinyin: '', exampleMeaning: '' }]);
+    const bare = toLessonText('x', cat([{ text: '我喜欢猫。', pinyin: '', meaning: '' }]));
     assert.equal(bare, '# x\n猫\n= 我喜欢猫。 |\n');
     assert.deepEqual(readText(bare).entries.map(e => [e.word, ex(e)]), [['猫', '我喜欢猫。||']]);
+    // Three sentences: three "= " lines, in order.
+    const three = toLessonText('x', cat([
+      { text: '我喜欢猫。', pinyin: 'Wó xǐhuan māo.', meaning: 'I like cats.' },
+      { text: '猫很小。', pinyin: '', meaning: 'The cat is small.' },
+      { text: '你有猫吗？', pinyin: 'Nǐ yǒu māo ma?', meaning: '' },
+    ]));
+    assert.equal(three, '# x\n猫\n= 我喜欢猫。 | Wó xǐhuan māo. | I like cats.\n= 猫很小。 |  | The cat is small.\n= 你有猫吗？ | Nǐ yǒu māo ma?\n');
+    assert.deepEqual(texts(readText(three).entries[0]), ['我喜欢猫。', '猫很小。', '你有猫吗？']);
   });
 
   test('in ordinary text (no "|" columns, no "> " lines, no code block) a line starting with "=" is just text', () => {
     const prose = readText('国\n= 第一课 =\n哪');
     assert.deepEqual(words(prose), ['国', '第一课', '哪']);
-    assert.equal(prose.entries[0].example, undefined);
+    assert.deepEqual(examplesOf(prose.entries[0]), []);
     // An AI's code block is the lesson format even when its "= " lines have no columns.
     const fenced = readText('```\n猫\n= 我喜欢猫。\n```');
     assert.deepEqual(fenced.entries.map(e => [e.word, ex(e)]), [['猫', '我喜欢猫。||']]);

@@ -87,32 +87,34 @@ Choose one way to bring in words:
   at the top and press **Read text**: it fills in your list instead of replacing it. It only
   fills what is missing (and the syllables taken from a word); pinyin and meanings you typed
   yourself are kept.
-- **Example sentences** help you remember a word in context. Choose your level next to
-  **Copy AI prompt: example sentences** (HSK 1–6) and the **length**, press the button, paste
-  the prompt into an AI chat, then paste the AI's reply into the box at the top and press
-  **Read text**. Every word without a sentence gets one sentence with its pinyin and English,
-  shown under the word with the word **underlined** (check that the underline is under the same
-  characters as the word). The button asks only for words that have no sentence yet, and
-  filling in never replaces a sentence you already have. **Edit** lets you type, change or empty
-  a sentence.
-  - **Short** (the usual choice): 5–10 boxes, at most 12 (each character and each punctuation
-    mark is one box). A short sentence is printed under its word on the large-box sheet and on
-    the sentence sheet.
-  - **Long**: 15–25 boxes, at most 30, for practising longer sentences on the **sentence
-    sheet** (see below). A sentence of more than 12 boxes is too long to print under its word,
-    so the check screen says "printed on the sentence sheet only" next to it. A word has one
-    sentence: to swap a short one for a long one, empty it with **Edit** first.
-  - A sentence of more than 30 boxes is not added, and the message names the word. Press the
-    button again to get a new one. (With 30 boxes the pinyin and English still print at a
-    readable size.)
+- **Example sentences** help you remember a word in context. Each word can have **1 to 3**.
+  Choose the settings on tab 2 under **Sentence sheet**: box size, **length of each sentence**
+  (1 line or 2 lines of boxes), **example sentences per phrase** (1–3) and the level (HSK 1–6).
+  Then press **Copy AI prompt: example sentences** (on tab 1 under the list, or on tab 2), paste
+  the prompt into an AI chat, then paste the AI's reply into the box at the top of tab 1 and
+  press **Read text**. Tab 1 shows what the button asks for.
+  - The prompt lists only the words that still need sentences, each with how many
+    (`女朋友 (2)`), and asks for sentences that fill your rows of boxes: for example 8–17 boxes
+    for one line of 10 mm boxes (18 per row).
+  - Filling in never replaces or doubles a sentence you already have. A sentence that does not
+    fit your box size and length (for example 20 boxes at 10 mm: 2 boxes on a second row, so
+    every copy would waste a row) is **not added**, and the message names the word. Press the
+    button again: it asks only for what is still missing.
+  - Each sentence is shown under its word with the word **underlined** (check that the
+    underline is under the same characters as the word); several are numbered. **Edit** lets
+    you type, change or empty up to three sentences.
+  - A sentence has at most 30 boxes (each character and each punctuation mark is one box).
   - Orange: the AI was not sure, the sentence does not contain the word, the pinyin or the
-    English is missing or does not fit, an unusual character, or a long English translation.
-  - On the **large-box** sheet each short sentence is written in the handwriting font (KaiTi)
-    in its own row, right under the word's two model rows, so you can copy it in the empty rows
-    below. It is also printed small, with its pinyin and English, under the word's boxes. The
-    sentence row is an extra row: with **6** empty rows each such word takes a whole page;
-    choose **5** to keep two words on a page. The small-box sheet and the practice sheet do not
-    show sentences.
+    English is missing or does not fit, an unusual character, a long English translation, or
+    (on the sentence sheet) a sentence that does not fit your box size and length.
+  - On the **large-box** sheet a word's **first** sentence, if it has 12 boxes or fewer, is
+    written in the handwriting font (KaiTi) in its own row, right under the word's two model
+    rows, and printed small with its pinyin and English under the word's boxes. The sentence
+    row is an extra row: with **6** empty rows each such word takes a whole page; choose **5** to
+    keep two words on a page. All sentences are printed on the **sentence sheet**. The
+    small-box sheet and the practice sheet do not show sentences.
+  - Lists made with the earlier stopgap prompt (copies of a word with `>` and `>>`) are read
+    into this form by themselves.
 - **Grey rows** are repeats: every word or character is printed only the first time it appears
   (十 in 二十, 三十, 四十… is printed once). The grey rows stay so you can still read their
   pinyin (一 is *yí* in 一个 but *yì* in 一百). **Print again** prints one anyway.
@@ -156,7 +158,7 @@ pinyin and translation under them.
 For practising whole sentences. On tab 2, choose **Sheet type → Sentence sheet**:
 
 - Every sentence of your list gets its own block, once (the same sentence under two words is
-  printed once). The words themselves and their characters are not printed.
+  printed once). A word with three example sentences gets three blocks. The words themselves and their characters are not printed.
 - Above the boxes: the word the sentence was written for, in KaiTi, with its pinyin and meaning.
   Its boxes are **underlined** in the sentence, so you can find it by its shape.
 - Then the sentence in KaiTi with the print form under it (a long sentence carries on to the
@@ -182,7 +184,9 @@ its windows** (on iPhone: swipe the app away, then open it again).
 
 A list saved with example sentences needs the version that has them: an older version reads the
 sentences as extra words. A list with **long** sentences (more than 12 boxes) needs the version
-with the sentence sheet: an older version leaves those sentences out. Update the app on every
+with the sentence sheet: an older version leaves those sentences out. A list with **2 or 3
+sentences per word** needs this version: an older one keeps only the first sentence of each word
+(and saving the list there loses the others). Update the app on every
 device (close and reopen it) before opening such a list there.
 
 ---

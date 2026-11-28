@@ -11,7 +11,9 @@
 // change inside a word (友 is yǒu on its own, but "you" in 朋友).
 
 import { splitPinyin } from './pinyin.js';
-import { chineseChars, groupsOf, isSentence, countSyllables, EXAMPLE_MAX_BOXES } from './extract.js';
+import {
+  chineseChars, groupsOf, isSentence, countSyllables, EXAMPLE_MAX_BOXES, MOST_EXAMPLES, examplesOf, addExample,
+} from './extract.js';
 
 // The format example in prompts/pinyin-meaning.txt. If the AI's reply has only these
 // characters, it repeated the example instead of answering.
@@ -175,7 +177,7 @@ export function moveEntry(entries, index, direction) {
 // nor meaning, so they don't count.
 // A word with an example sentence counts too (the reply to the example sentences prompt).
 function usefulLines(incoming, inList) {
-  return incoming.filter(entry => !(entry.depth > 0) && (entry.pinyin || entry.meaning || entry.example) &&
+  return incoming.filter(entry => !(entry.depth > 0) && (entry.pinyin || entry.meaning || examplesOf(entry).length) &&
     !([...PINYIN_PROMPT_EXAMPLE, ...EXAMPLE_PROMPT_EXAMPLE].includes(entry.word) && !inList.has(entry.word)));
 }
 
@@ -189,15 +191,17 @@ export function allInList(entries, incoming) {
 
 // Fills in pinyin, meaning and example sentences from a pasted list (e.g. the AI's reply to
 // the pinyin prompt or to the example sentences prompt). It only fills what is missing: an
-// empty pinyin or meaning, pinyin cut from a word (then that warning goes away), or a missing
-// example sentence. What the owner already has is kept.
+// empty pinyin or meaning, pinyin cut from a word (then that warning goes away), or example
+// sentences until an entry has `count` of them (the "sentences per phrase" setting). What the
+// owner already has is kept: a sentence is never replaced, and never added twice.
 // The "> " lines under a pasted word fill in the parts of that word, place by place, so each
 // character gets the reading it has in that word.
-// Returns { entries, updated, filled, examples, completed }: updated = how many entries got
-// something new; filled = how many entries got pinyin or a meaning; examples = how many words
-// got a new example sentence; completed = how many words got the missing pinyin or English of
-// the sentence they had.
-export function fillIn(entries, incoming) {
+// Returns { entries, updated, filled, examples, sentences, completed }: updated = how many
+// entries got something new; filled = how many entries got pinyin or a meaning; examples = how
+// many words got a new example sentence, and sentences = how many new sentences (each counted
+// once per word); completed = how many words got the missing pinyin or English of a sentence
+// they had.
+export function fillIn(entries, incoming, count = MOST_EXAMPLES) {
   const byWord = new Map();
   // (A pasted word fills only entries with the same word, so the prompt's example lines fill
   // nothing unless the list has those words; then their pinyin and meaning are right anyway.)
@@ -208,13 +212,15 @@ export function fillIn(entries, incoming) {
   const changed = new Set();
   const filled = new Set();
   const examples = new Set();
+  const sentences = new Set();   // "word + sentence", so a sentence given to two entries counts once
   const completed = new Set();
   const fill = (index, source) => {
-    const result = fillFrom(out[index], source);
-    if (result.word || result.example) changed.add(index);
+    const result = fillFrom(out[index], source, count);
+    if (result.word || result.added.length || result.more) changed.add(index);
     if (result.word) filled.add(index);
-    if (result.example === 'new') examples.add(out[index].word);
-    if (result.example === 'more') completed.add(out[index].word);
+    if (result.added.length) examples.add(out[index].word);
+    for (const text of result.added) sentences.add(`${out[index].word}\n${text}`);
+    if (result.more) completed.add(out[index].word);
   };
   // First the parts, from the "> " lines of their own word: the most exact source.
   out.forEach((entry, index) => {
@@ -230,12 +236,16 @@ export function fillIn(entries, incoming) {
     const group = byWord.get(entry.word);
     if (group) fill(index, group.head);
   });
-  return { entries: out, updated: changed.size, filled: filled.size, examples: examples.size, completed: completed.size };
+  return {
+    entries: out, updated: changed.size, filled: filled.size, examples: examples.size, sentences: sentences.size,
+    completed: completed.size,
+  };
 }
 
-// Fills `entry` from `source` where something is missing. Returns { word, example }: whether
-// its pinyin or meaning changed, and what its example sentence got ('new', 'more' or '').
-function fillFrom(entry, source) {
+// Fills `entry` from `source` where something is missing. Returns { word, added, more }: whether
+// its pinyin or meaning changed, the new example sentences it got (up to `count` in all), and
+// whether a sentence it had got its missing pinyin or English.
+function fillFrom(entry, source, count) {
   let changed = false;
   if (source.pinyin && (!entry.pinyin || entry.splitFrom)) {
     entry.pinyin = source.pinyin;
@@ -248,47 +258,62 @@ function fillFrom(entry, source) {
     changed = true;
   }
   if (changed && source.unsure) entry.unsure = true;
-  return { word: changed, example: fillExample(entry, source) };
-}
-
-// The example sentence: a new one only when the entry has none (one the owner has is never
-// replaced); for the same sentence, its missing pinyin or English.
-// Returns 'new', 'more' (pinyin or English added) or '' (nothing changed).
-function fillExample(entry, source) {
-  if (!source.example) return '';
-  if (!entry.example) {
-    entry.example = source.example;
-    entry.examplePinyin = source.examplePinyin || '';
-    entry.exampleMeaning = source.exampleMeaning || '';
-    entry.exampleUnsure = Boolean(source.exampleUnsure);
-    return 'new';
-  }
-  if (entry.example !== source.example) return '';
+  const added = [];
   let more = false;
-  if (source.examplePinyin && !entry.examplePinyin) {
-    entry.examplePinyin = source.examplePinyin;
-    more = true;
+  for (const sentence of examplesOf(source)) {
+    const result = addExample(entry, sentence, count);
+    if (result === 'new') added.push(sentence.text);
+    if (result === 'more') more = true;
   }
-  if (source.exampleMeaning && !entry.exampleMeaning) {
-    entry.exampleMeaning = source.exampleMeaning;
-    more = true;
-  }
-  if (more && source.exampleUnsure) entry.exampleUnsure = true;
-  return more ? 'more' : '';
+  return { word: changed, added, more };
 }
 
 // Example sentences longer than EXAMPLE_MAX_BOXES (30) are not taken into the list: their
-// pinyin and English would print too small on the sentence sheet. Returns { entries, dropped }:
-// copies of the entries without those sentences (the others are unchanged), and the words that
-// lost one (each word once).
+// pinyin and English would print too small on the sentence sheet. Returns { entries, dropped,
+// count }: copies of the entries without those sentences (the others are unchanged), the words
+// that lost one (each word once), and how many sentences were taken out.
 export function dropLongExamples(entries) {
   const dropped = [];
+  let count = 0;
   const out = entries.map(entry => {
-    if (!entry.example || [...entry.example].length <= EXAMPLE_MAX_BOXES) return entry;
+    const examples = examplesOf(entry);
+    const kept = examples.filter(sentence => [...sentence.text].length <= EXAMPLE_MAX_BOXES);
+    if (kept.length === examples.length) return entry;
+    count += examples.length - kept.length;
     if (!dropped.includes(entry.word)) dropped.push(entry.word);
-    return { ...entry, example: '', examplePinyin: '', exampleMeaning: '', exampleUnsure: false };
+    return { ...entry, examples: kept };
   });
-  return { entries: out, dropped };
+  return { entries: out, dropped, count };
+}
+
+// Lists kept in the browser by an older version stored one sentence in four fields (example,
+// examplePinyin, exampleMeaning, exampleUnsure), and may have copies of a word under it ("> 熊猫"
+// under 熊猫) that hold its 2nd and 3rd sentence. This gives every entry its `examples` list and
+// puts the copies' sentences on their word. Returns copies; the old list is not changed.
+export function upgradeEntries(entries) {
+  const out = [];
+  const path = [];   // path[d]: the entry that the lines at depth d + 1 hang under
+  for (const entry of entries || []) {
+    let item = { ...entry };
+    if ('example' in entry || 'examplePinyin' in entry || 'exampleMeaning' in entry || 'exampleUnsure' in entry) {
+      const { example, examplePinyin, exampleMeaning, exampleUnsure, ...rest } = entry;
+      item = rest;
+      if (example) addExample(item, { text: example, pinyin: examplePinyin, meaning: exampleMeaning, unsure: exampleUnsure });
+    }
+    const depth = depthOf(item);
+    const parent = depth > 0 ? path[depth - 1] : null;
+    path.length = depth;
+    // A copy of its own parent: its sentences go to the parent (two equal parts side by side,
+    // like 姐 and 姐 under 姐姐, are real parts).
+    if (parent && item.word === parent.word) {
+      for (const sentence of examplesOf(item)) addExample(parent, sentence);
+      path.push(parent);
+      continue;
+    }
+    out.push(item);
+    path.push(item);
+  }
+  return out;
 }
 
 const needsHelp = entry => !entry.pinyin || !entry.meaning || Boolean(entry.splitFrom);
@@ -319,22 +344,37 @@ export function pinyinPrompt(promptText, entries) {
   return promptText.trimEnd() + '\n' + lines.join('\n') + '\n';
 }
 
-// The words to ask the AI for an example sentence: the words of the list (not sentences, not
-// the lines under a word) that are printed somewhere without one, each word once, in list
-// order. (A word is printed where it first appears, which may be a line under another word;
-// filling in gives the sentence to every entry with that word that has none.)
-// Returns the prompt with "{LEVEL}" replaced by "HSK <level>" and the words after it, or ''
-// when there is nothing to ask.
-export function examplePrompt(promptText, entries, level = 1) {
+// How many example sentences each word of the list still needs to have `count`: the words of
+// the list (not sentences, not the lines under a word), each once, in list order. A word counts
+// the sentences of the entry where it is printed (where it first appears, which may be a line
+// under another word; filling in gives sentences to every entry with that word).
+// Returns a Map: word -> number of sentences it needs (only words that need some).
+export function sentencesNeeded(entries, count) {
   const repeats = repeatFlags(entries);
-  const missing = new Set(entries.filter((entry, i) => !repeats[i] && !entry.example).map(entry => entry.word));
-  const words = [];
+  const has = new Map();   // word -> the fewest sentences of a printed entry with that word
+  entries.forEach((entry, i) => {
+    if (repeats[i]) return;
+    const n = examplesOf(entry).length;
+    has.set(entry.word, has.has(entry.word) ? Math.min(has.get(entry.word), n) : n);
+  });
+  const need = new Map();
   for (const entry of entries) {
-    if (depthOf(entry) > 0 || isSentence(entry.word) || !missing.has(entry.word) || words.includes(entry.word)) continue;
-    words.push(entry.word);
+    if (depthOf(entry) > 0 || isSentence(entry.word) || need.has(entry.word) || !has.has(entry.word)) continue;
+    const n = count - has.get(entry.word);
+    if (n > 0) need.set(entry.word, n);
   }
-  if (!words.length) return '';
-  return promptText.replaceAll('{LEVEL}', `HSK ${level}`).trimEnd() + '\n' + words.join('\n') + '\n';
+  return need;
+}
+
+// The example sentences prompt: the prompt text with its {PLACEHOLDERS} filled in from `values`
+// (e.g. { LEVEL: 'HSK 1', MIN: 6, MAX: 11 }), then the words that need sentences, one per line,
+// each with how many it needs: "女朋友 (2)". Returns '' when no word needs any.
+export function examplePrompt(promptText, entries, count = 1, values = {}) {
+  const need = sentencesNeeded(entries, count);
+  if (!need.size) return '';
+  let text = promptText;
+  for (const [key, value] of Object.entries(values)) text = text.replaceAll(`{${key}}`, String(value));
+  return text.trimEnd() + '\n' + [...need].map(([word, n]) => `${word} (${n})`).join('\n') + '\n';
 }
 
 // True when a pasted reply only repeats the example sentences prompt's format example: there
@@ -342,7 +382,7 @@ export function examplePrompt(promptText, entries, level = 1) {
 export function isExamplePromptExample(incoming, entries) {
   const inList = new Set(entries.map(entry => entry.word));
   return entries.length > 0 && incoming.length > 0 && incoming.every(entry =>
-    EXAMPLE_PROMPT_EXAMPLE.includes(entry.word) && entry.example && !inList.has(entry.word));
+    EXAMPLE_PROMPT_EXAMPLE.includes(entry.word) && examplesOf(entry).length > 0 && !inList.has(entry.word));
 }
 
 // True when a pasted reply only repeats the pinyin prompt's format example: there is a list

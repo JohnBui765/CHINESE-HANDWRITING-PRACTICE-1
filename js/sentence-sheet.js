@@ -17,7 +17,7 @@
 // The result has the same shape as layout.js, so draw.js draws it.
 
 import { MM, PAGE_HEIGHT, SIZES, addModelRows } from './layout.js';
-import { isSentence, chineseChars } from './extract.js';
+import { isSentence, chineseChars, examplesOf, EXAMPLE_MAX_BOXES } from './extract.js';
 import { partIndexes } from './listedit.js';
 
 export const SENTENCE_BOXES = [15, 12, 10];   // box sizes in mm
@@ -116,8 +116,8 @@ export function sentenceItems(entries) {
       const chunks = partIndexes(entries, index).map(i => ({ word: entries[i].word, pinyin: '', meaning: '' }));
       add(entry.word, entry.said || entry.pinyin, entry.meaning, chunks, false);
     }
-    if (entry.example) {
-      add(entry.example, entry.examplePinyin, entry.exampleMeaning, [phraseOf(entry)], true);
+    for (const sentence of examplesOf(entry)) {
+      add(sentence.text, sentence.pinyin, sentence.meaning, [phraseOf(entry)], true);
     }
   });
   return items;
@@ -169,6 +169,60 @@ export function copiesFor(text, boxMm, copies) {
 // True when the sentence does not fit on one page even with one copy.
 export function sentenceTooLong(text, boxMm) {
   return maxCopies(text, boxMm) < 1;
+}
+
+// ---------------------------------------------------------------------------------------
+// Sentence length for each box size (the owner's decision): an example sentence should fill
+// the rows it uses, so no copy row holds only a box or two.
+// ---------------------------------------------------------------------------------------
+
+// What the example sentences prompt asks for, per box size (mm): [fewest, most] boxes for
+// 1 line and for 2 lines. It is a little inside what fits (see fitProblem): AIs often miscount
+// by one or two.
+const ASKED = { 15: [[6, 11], [18, 23]], 12: [[7, 14], [22, 29]], 10: [[8, 17], [26, 29]] };
+
+export function askedLength(boxMm, lines) {
+  const [min, max] = ASKED[boxMm][lines === 2 ? 1 : 0];
+  return { min, max };
+}
+
+// The most boxes a sentence may have on `lines` lines of `boxMm` mm boxes (never more than 30).
+export function mostBoxes(boxMm, lines) {
+  return Math.min(lines * sentenceColumns(boxMm), EXAMPLE_MAX_BOXES);
+}
+
+// Why a sentence does not fit `lines` lines (1 or 2) of `boxMm` mm boxes, or '' when it fits.
+// A sentence fits when it needs no more lines than that, and a second line is at least 40%
+// full (5 of 12, 6 of 15, 7 of 18 boxes): otherwise every copy takes a row for a few boxes.
+// A shorter sentence that fits on one line always fits.
+export function fitProblem(text, boxMm, lines) {
+  const boxes = [...text].length;
+  const columns = sentenceColumns(boxMm);
+  if (boxes <= columns) return '';
+  if (boxes > EXAMPLE_MAX_BOXES) return `${boxes} boxes, more than ${EXAMPLE_MAX_BOXES}`;
+  const needed = Math.ceil(boxes / columns);
+  if (needed > lines) return `${boxes} boxes need ${needed} lines of ${columns}`;
+  const last = boxes - (needed - 1) * columns;
+  if (last < Math.round(0.4 * columns)) return `${boxes} boxes: only ${last} on the second line`;
+  return '';
+}
+
+// Takes out the example sentences that do not fit `lines` lines of `boxMm` mm boxes (used on a
+// reply to the example sentences prompt, so the prompt asks for new ones). Returns { entries,
+// dropped, count }: copies of the entries without those sentences, the words that lost one
+// (each once), and how many sentences were taken out.
+export function dropUnfitExamples(entries, boxMm, lines) {
+  const dropped = [];
+  let count = 0;
+  const out = entries.map(entry => {
+    const examples = examplesOf(entry);
+    const kept = examples.filter(sentence => fitProblem(sentence.text, boxMm, lines) === '');
+    if (kept.length === examples.length) return entry;
+    count += examples.length - kept.length;
+    if (!dropped.includes(entry.word)) dropped.push(entry.word);
+    return { ...entry, examples: kept };
+  });
+  return { entries: out, dropped, count };
 }
 
 // The label above a block, as parts in their own fonts: the phrase in KaiTi, then its pinyin

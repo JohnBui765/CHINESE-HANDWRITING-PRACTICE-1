@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   sentenceItems, layoutSentences, sentenceColumns, sentenceLines, textLineCount, maxCopies,
-  clampCopies, copiesFor, sentenceTooLong, labelRuns, underText,
+  clampCopies, copiesFor, sentenceTooLong, labelRuns, underText, askedLength, mostBoxes, fitProblem, dropUnfitExamples,
   SENTENCE_BOXES, DEFAULT_COPIES, MOST_COPIES, ONE_LINE_BOXES,
 } from '../js/sentence-sheet.js';
 import { MM, PAGE_HEIGHT, SIZES } from '../js/layout.js';
@@ -17,7 +17,13 @@ const mmFromTop = y => (PAGE_HEIGHT - y) / MM;
 const round = mm => Math.round(mm * 100) / 100;
 const near = (a, b, what) => assert.ok(Math.abs(a - b) < 0.01, `${what}: ${a} != ${b}`);
 // An entry of the list, as extract.js makes them (only the fields the sentence sheet reads).
-const entry = (word, pinyin = '', meaning = '', more = {}) => ({ word, pinyin, said: '', meaning, depth: 0, ...more });
+// Its example sentence may be given in short as example / examplePinyin / exampleMeaning.
+const entry = (word, pinyin = '', meaning = '', more = {}) => {
+  const { example, examplePinyin = '', exampleMeaning = '', ...rest } = more;
+  const made = { word, pinyin, said: '', meaning, depth: 0, ...rest };
+  if (example) made.examples = [{ text: example, pinyin: examplePinyin, meaning: exampleMeaning, unsure: false }];
+  return made;
+};
 // One sentence of the sheet, as sentenceItems makes them.
 const item = (text, more = {}) => ({ text, pinyin: '', meaning: '', phrases: [], underline: [], ...more });
 // A sentence of n boxes (n - 1 characters and a full stop): only the number of boxes matters
@@ -479,4 +485,77 @@ test('the result has the same shape as layout.js, with the lines and crosses of 
   assert.deepEqual(Object.keys(layout.pages[0]).sort(), ['chars', 'crosses', 'grid', 'marks', 'texts']);
   assert.deepEqual(layout.blocks, [{ page: 0, gridTopMm: 22, rows: 3, copies: 1, lines: 1 }]);
   assert.deepEqual([layout.style.grid, layout.style.cross, layout.style.cut], [SIZES.large.grid, SIZES.large.cross, SIZES.large.cut]);
+});
+
+// ---------------------------------------------------------------------------------------
+// Several sentences per word, and sentence length for each box size
+// ---------------------------------------------------------------------------------------
+
+test('sentenceItems: a word with three example sentences gives three blocks, each with the word above it', () => {
+  const list = [{
+    word: '熊猫', pinyin: 'xióngmāo', said: '', meaning: 'panda', depth: 0,
+    examples: [
+      { text: '熊猫在吃竹子。', pinyin: 'Xióngmāo zài chī zhúzi.', meaning: 'The panda is eating bamboo.' },
+      { text: '你见过熊猫吗？', pinyin: 'Nǐ jiànguo xióngmāo ma?', meaning: 'Have you ever seen a panda?' },
+      { text: '我们去看熊猫吧！', pinyin: '', meaning: '' },
+    ],
+  }];
+  const items = sentenceItems(list);
+  assert.deepEqual(items.map(i => i.text), ['熊猫在吃竹子。', '你见过熊猫吗？', '我们去看熊猫吧！']);
+  for (const i of items) assert.deepEqual(i.phrases, [{ word: '熊猫', pinyin: 'xióngmāo', meaning: 'panda' }]);
+  assert.deepEqual(items.map(i => i.underline), [[{ start: 0, end: 2 }], [{ start: 3, end: 5 }], [{ start: 4, end: 6 }]]);
+});
+
+test('what the prompt asks for, and what fits: one line, or two lines with the second at least 40% full', () => {
+  assert.deepEqual([15, 12, 10].map(box => [askedLength(box, 1), askedLength(box, 2)]), [
+    [{ min: 6, max: 11 }, { min: 18, max: 23 }],
+    [{ min: 7, max: 14 }, { min: 22, max: 29 }],
+    [{ min: 8, max: 17 }, { min: 26, max: 29 }],
+  ]);
+  assert.deepEqual([15, 12, 10].map(box => [mostBoxes(box, 1), mostBoxes(box, 2)]), [[12, 24], [15, 30], [18, 30]]);
+  // All the lengths from 1 to 32 boxes that fit, for each box size and number of lines.
+  const fitting = (box, lines) => {
+    const ok = [];
+    for (let n = 1; n <= 32; n++) if (fitProblem(boxes(n), box, lines) === '') ok.push(n);
+    return `${ok[0]}-${ok[ok.length - 1]} (${ok.length})`;
+  };
+  assert.equal(fitting(15, 1), '1-12 (12)');
+  assert.equal(fitting(12, 1), '1-15 (15)');
+  assert.equal(fitting(10, 1), '1-18 (18)');
+  // Two lines: one line always fits; two lines need 5 / 6 / 7 boxes on the second line.
+  assert.equal(fitting(15, 2), '1-24 (20)');   // 1-12 and 17-24
+  assert.equal(fitting(12, 2), '1-30 (25)');   // 1-15 and 21-30
+  assert.equal(fitting(10, 2), '1-30 (24)');   // 1-18 and 25-30 (never more than 30)
+  // Everything the prompt asks for fits.
+  for (const box of SENTENCE_BOXES) {
+    for (const lines of [1, 2]) {
+      const { min, max } = askedLength(box, lines);
+      for (let n = min; n <= max; n++) assert.equal(fitProblem(boxes(n), box, lines), '', `${box} mm, ${lines} line(s): ${n}`);
+    }
+  }
+  // The reasons, in words.
+  assert.equal(fitProblem(boxes(20), 10, 1), '20 boxes need 2 lines of 18');
+  assert.equal(fitProblem(boxes(20), 10, 2), '20 boxes: only 2 on the second line');
+  assert.equal(fitProblem(boxes(25), 15, 2), '25 boxes need 3 lines of 12');
+  assert.equal(fitProblem(boxes(31), 12, 2), '31 boxes, more than 30');
+});
+
+test('dropUnfitExamples: a reply\'s sentences that do not fit are taken out, each on its own', () => {
+  const s = n => ({ text: boxes(n), pinyin: '', meaning: '', unsure: false });
+  const list = [
+    entry('房间', '', '', { examples: [s(20), s(16)] }),   // 20 boxes: 2 on a second line of 18
+    entry('电视', '', '', { examples: [s(10)] }),
+    entry('房间', '', '', { depth: 1, examples: [s(20)] }),
+  ];
+  const { entries, dropped, count } = dropUnfitExamples(list, 10, 1);
+  assert.deepEqual([dropped, count], [['房间'], 2]);
+  assert.deepEqual(entries.map(e => e.examples.map(x => x.text.length)), [[16], [10], []]);
+  assert.equal(entries[1], list[1]);               // nothing taken out: the same entry
+  assert.equal(list[0].examples.length, 2);        // the list itself is unchanged
+  // With two lines of 18, the 20-box sentence still wastes a row: only 25 to 30 boxes fill it.
+  assert.equal(dropUnfitExamples(list, 10, 2).count, 2);
+  // 12 mm: 20 = 15 + 5 and 16 = 15 + 1, and the second line needs 6. 15 mm: 20 = 12 + 8 fits
+  // two lines of 12, but 16 = 12 + 4 does not (the second line needs 5).
+  assert.equal(dropUnfitExamples(list, 12, 2).count, 3);
+  assert.equal(dropUnfitExamples(list, 15, 2).count, 1);
 });

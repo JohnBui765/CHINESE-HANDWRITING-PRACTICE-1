@@ -6,12 +6,12 @@ const PREFIX = 'chinese-handwriting-practice-1.';
 
 // sheetType: "grid" (small or large boxes), "practice" (model list, side B, mixed rounds) or
 //   "sentences" (each sentence with its phrase above it, then copies)
-// exampleLevel: the HSK level (1-6) that "Copy AI prompt: example sentences" asks for
-// exampleLength: "short" (up to 12 boxes, printed under the word too) or "long" (up to 30 boxes)
 // sentenceBox: the sentence sheet's box size in mm (15, 12 or 10); sentenceCopies: 1-6
+// "Copy AI prompt: example sentences" asks for: exampleCount sentences per phrase (1-3) at
+// level exampleLevel (HSK 1-6), each fitting exampleLines lines (1 or 2) of sentenceBox boxes
 export const DEFAULT_SETTINGS = {
   defaultRows: 3, boxSize: 'small', sheetType: 'grid', practiceBox: 14, rounds: 3, exampleLevel: 1,
-  exampleLength: 'short', sentenceBox: 15, sentenceCopies: 2,
+  sentenceBox: 15, sentenceCopies: 2, exampleLines: 1, exampleCount: 1,
 };
 
 // localStorage can be missing or full (private browsing), so every read and write is

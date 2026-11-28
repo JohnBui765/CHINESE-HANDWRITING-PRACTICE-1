@@ -22,9 +22,10 @@
 //          character of a word, or a chunk of a sentence); 2 = a part of a part (">> ").
 //   said:  the pinyin as said inside the entry above, when its tone changes there
 //          ("> 你 | nǐ → ní": pinyin "nǐ", said "ní"); otherwise "".
-// An entry may also have an example sentence, from an "= " line under it:
-//   example, examplePinyin, exampleMeaning: the sentence (box text), its pinyin as said and its
-//   English; exampleUnsure: the AI ended that line with " ?". All missing when there is none.
+// An entry may also have up to three example sentences, from "= " lines under it:
+//   examples: [{ text, pinyin, meaning, unsure }]: the sentence (box text), its pinyin as said,
+//   its English, and unsure = the AI ended that line with " ?". Missing when there is none
+//   (use examplesOf(entry), which gives [] then).
 
 // The format examples of prompts/worksheet.txt (words) and prompts/sentences.txt.
 // If the owner changes an example in a prompt, change it here too
@@ -79,6 +80,34 @@ export const EXAMPLE_MAX_BOXES = 30;
 // word's grid on the large-box sheet (12 boxes print there at 8.4–10 pt; 16 would need 7 pt) and
 // in one row of large boxes. A longer one is printed on the sentence sheet only.
 export const SHORT_EXAMPLE_BOXES = 12;
+// An entry keeps at most this many example sentences.
+export const MOST_EXAMPLES = 3;
+
+// The example sentences of an entry ([] when it has none).
+export function examplesOf(entry) {
+  return Array.isArray(entry && entry.examples) ? entry.examples : [];
+}
+
+// Adds an example sentence to an entry: at most `most`, never the same sentence twice. The same
+// sentence again only fills in its missing pinyin or English. The entry gets a new examples list
+// (the old one is not changed). Returns 'new' (added), 'more' (pinyin or English added) or ''.
+export function addExample(entry, sentence, most = MOST_EXAMPLES) {
+  const examples = examplesOf(entry);
+  const at = examples.findIndex(known => known.text === sentence.text);
+  if (at >= 0) {
+    const known = examples[at];
+    const pinyin = known.pinyin || sentence.pinyin || '';
+    const meaning = known.meaning || sentence.meaning || '';
+    if (pinyin === known.pinyin && meaning === known.meaning) return '';
+    entry.examples = examples.map((s, i) => (i === at ? { ...s, pinyin, meaning, unsure: s.unsure || Boolean(sentence.unsure) } : s));
+    return 'more';
+  }
+  if (examples.length >= most) return '';
+  entry.examples = [...examples, {
+    text: sentence.text, pinyin: sentence.pinyin || '', meaning: sentence.meaning || '', unsure: Boolean(sentence.unsure),
+  }];
+  return 'new';
+}
 
 // A line that opens or closes a Markdown code block: ``` or ~~~ (maybe with a language name).
 const FENCE_LINE = /^(```|~~~)[\w-]*\s*$/;
@@ -293,12 +322,12 @@ export function toLessonText(name, entries) {
     if (pinyin || meaning || isSentence(entry.word)) columns.push(pinyin);
     if (meaning) columns.push(meaning);
     out.push(start + columns.join(' | ').trimEnd());
-    // Its example sentence goes right under it: "= sentence | pinyin | English". It always
-    // keeps a "|", so a list without other columns is still read in the lesson format.
-    if (entry.example) {
-      const example = [entry.example, cleanColumn(entry.examplePinyin)];
-      const exampleMeaning = cleanColumn(entry.exampleMeaning);
-      if (exampleMeaning) example.push(exampleMeaning);
+    // Its example sentences go right under it, one per line: "= sentence | pinyin | English".
+    // Each keeps a "|", so a list without other columns is still read in the lesson format.
+    for (const sentence of examplesOf(entry)) {
+      const example = [sentence.text, cleanColumn(sentence.pinyin)];
+      const meaning = cleanColumn(sentence.meaning);
+      if (meaning) example.push(meaning);
       out.push('= ' + example.join(' | ').trimEnd());
     }
   }
@@ -345,12 +374,16 @@ function makeEntry(word) {
 
 // What reading collects: the names, the total, the entries in order (repeats included), and
 // what is left to spell of the last word ("rest", for the "> " lines without ">").
+// path[d] is the line at depth d that the lines after it hang under (path[0] = the last word),
+// and target is the line the next "= " lines belong to.
 function newState() {
-  return { names: [], total: null, continueFrom: null, nothing: '', found: [], rest: '', whole: '' };
+  return { names: [], total: null, continueFrom: null, nothing: '', found: [], rest: '', whole: '', path: [], target: null };
 }
 
 function addEntry(state, entry) {
   state.found.push(entry);
+  state.path = [entry];
+  state.target = entry;
   state.whole = chineseChars(entry.word);
   // A one-character word has no parts. A word's part is shorter than the word (a repeated line
   // is not a part of itself); a sentence's chunk may be the whole sentence (你好！: 你好).
@@ -358,20 +391,37 @@ function addEntry(state, entry) {
   state.sentence = isSentence(entry.word);
 }
 
-// Adds a part at `depth` under the entry before it. A part needs a parent one level up, so a
+// Adds a part at `depth` under the line before it. A part needs a parent one level up, so a
 // "> " line at the very start becomes a word, and ">>" right under a word becomes ">".
 function addPart(state, depth, entry) {
-  const previous = state.found[state.found.length - 1];
-  if (!previous) {
+  if (!state.path.length) {
     addEntry(state, entry);
     return;
   }
-  entry.depth = Math.min(depth, previous.depth + 1);
+  const partDepth = Math.min(depth, state.path.length);
+  const parent = state.path[partDepth - 1];
+  // A copy of its own parent ("> 熊猫" under 熊猫, and ">> 熊猫" under that): some lists give a
+  // word's 2nd and 3rd example sentence this way. It is not a new line: the "= " lines under it
+  // go to the word, and it only fills in a pinyin or meaning the word lacks. (Two equal parts
+  // side by side are real: 姐姐 has 姐 twice.)
+  if (entry.word === parent.word) {
+    if (!parent.pinyin) {
+      parent.pinyin = entry.pinyin;
+      parent.said = entry.said;
+    }
+    if (!parent.meaning) parent.meaning = entry.meaning;
+    state.path = [...state.path.slice(0, partDepth), parent];
+    state.target = parent;
+    return;
+  }
+  entry.depth = partDepth;
   entry.page = null;
   if (entry.depth === 1 && state.rest.startsWith(chineseChars(entry.word))) {
     state.rest = state.rest.slice(chineseChars(entry.word).length);
   }
   state.found.push(entry);
+  state.path = [...state.path.slice(0, partDepth), entry];
+  state.target = entry;
 }
 
 // A "> " line. Returns false when the line is not one.
@@ -387,10 +437,10 @@ function readPartLine(line, state) {
   return true;
 }
 
-// An "= " line: the example sentence of the entry above it (a word, a sentence or a part).
-// Returns false when the line is not one. One sentence per entry: a second one is ignored, and
-// so is an "= " line with no Chinese or with no entry above it. It changes nothing else, so a
-// "> " line whose ">" got lost is still found after it.
+// An "= " line: an example sentence of the entry above it (a word, a sentence or a part).
+// Returns false when the line is not one. An entry keeps up to three sentences: a fourth is
+// ignored, and so is the same sentence again, an "= " line with no Chinese, or one with no entry
+// above it. It changes nothing else, so a "> " line whose ">" got lost is still found after it.
 function readExampleLine(line, state) {
   const match = line.match(EXAMPLE_LINE);
   if (!match) return false;
@@ -402,14 +452,13 @@ function readExampleLine(line, state) {
   // The sentence is the first column with Chinese; then the pinyin, then the English.
   const columns = text.split('|').map(c => c.trim());
   const at = columns.findIndex(c => CHINESE_CHAR.test(c));
-  const target = state.found[state.found.length - 1];
-  if (at === -1 || !target || target.example) return true;
+  const target = state.target;
+  if (at === -1 || !target) return true;
   const sentence = boxText(columns[at]);
   if (!sentence) return true;
-  target.example = sentence;
-  target.examplePinyin = cleanPinyin(columns[at + 1]);
-  target.exampleMeaning = cleanMeaning(columns.slice(at + 2));
-  target.exampleUnsure = unsure;
+  addExample(target, {
+    text: sentence, pinyin: cleanPinyin(columns[at + 1]), meaning: cleanMeaning(columns.slice(at + 2)), unsure,
+  });
   return true;
 }
 
@@ -568,12 +617,8 @@ function makeResult(state, fallbackName, readAsReply) {
     if (!head.meaning) head.meaning = entry.meaning;
     if (head.page === null) head.page = entry.page;
     if (entry.unsure) head.unsure = true;
-    if (!head.example && entry.example) {
-      head.example = entry.example;
-      head.examplePinyin = entry.examplePinyin;
-      head.exampleMeaning = entry.exampleMeaning;
-      head.exampleUnsure = entry.exampleUnsure;
-    }
+    // Its example sentences join the first one's (up to three, each once).
+    for (const sentence of examplesOf(entry)) addExample(head, sentence);
     if (!first.parts.length) first.parts = group.parts;
   }
   return {

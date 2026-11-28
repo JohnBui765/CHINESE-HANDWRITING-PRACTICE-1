@@ -8,8 +8,9 @@ import {
   splitEntries, canSplit, unsplit, deleteEntry, moveEntry, repeatFlags, printedEntries,
   allInList, fillIn, pinyinPrompt, isPinyinPromptExample, PINYIN_PROMPT_EXAMPLE,
   examplePrompt, isExamplePromptExample, dropLongExamples, EXAMPLE_PROMPT_EXAMPLE, pinyinFits, sentencePinyinFits,
+  sentencesNeeded, upgradeEntries,
 } from '../js/listedit.js';
-import { readText, countSyllables, chineseChars, EXAMPLE_MAX_BOXES, SHORT_EXAMPLE_BOXES } from '../js/extract.js';
+import { readText, countSyllables, chineseChars, EXAMPLE_MAX_BOXES, SHORT_EXAMPLE_BOXES, MOST_EXAMPLES } from '../js/extract.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const entry = (word, pinyin = '', meaning = '', more = {}) => ({
@@ -180,58 +181,68 @@ test('a reply without ">" marks still fills each character with its own word\'s 
   assert.deepEqual(show(result.entries), ['一个 yí ge', '>一 yī→yí', '>个 gè→ge', '一百 yìbǎi', '>一 yī→yì', '>百 bǎi']);
 });
 
-test('the example sentences prompt lists the words without one, once each, at the chosen level', () => {
+// An example sentence as entries keep them, and the texts of an entry's sentences.
+const ex = (text, pinyin = '', meaning = '', unsure = false) => ({ text, pinyin, meaning, unsure });
+const texts = e => (e.examples || []).map(s => s.text);
+
+test('the example sentences prompt lists the words that need sentences, once each, with how many', () => {
   const list = [
-    entry('女朋友', 'nǚ péngyou', 'girlfriend', { example: '我有一个女朋友。' }),
+    entry('女朋友', 'nǚ péngyou', 'girlfriend', { examples: [ex('我有一个女朋友。')] }),
     entry('女', 'nǚ', '', { depth: 1 }),        // a line under a word: not asked
     entry('哪', 'nǎ'),
     entry('你好！', 'Ní hǎo!'),                 // a sentence: not asked
     entry('国'),
     entry('哪', 'nǎ'),                          // asked once
-    entry('女朋友'),                            // another 女朋友 has one already
+    entry('女朋友'),                            // a grey repeat: the printed 女朋友 counts
   ];
-  const prompt = 'Level {LEVEL}; words of {LEVEL}.\nTHE LIST:\n';
-  assert.equal(examplePrompt(prompt, list, 2), 'Level HSK 2; words of HSK 2.\nTHE LIST:\n哪\n国\n');
-  assert.equal(examplePrompt(prompt, list.filter(e => !['哪', '国'].includes(e.word))), '');
-  // A word is asked for when it is printed without one: here the first 友 (printed) has none,
-  // although the grey 友 under 朋友 has one.
-  const printed = [entry('友'), entry('朋友', '', '', { example: '他是我的朋友。' }), entry('友', '', '', { depth: 1, example: '他是我的朋友。' })];
-  assert.equal(examplePrompt(prompt, printed), 'Level HSK 1; words of HSK 1.\nTHE LIST:\n友\n');
-  const real = fs.readFileSync(path.join(ROOT, 'prompts', 'examples.txt'), 'utf8');
-  const copied = examplePrompt(real, list, 1);
-  assert.ok(!copied.includes('{LEVEL}') && copied.includes('HSK 1') && copied.endsWith('THE LIST:\n哪\n国\n'));
+  const prompt = 'Level {LEVEL}, {MIN}–{MAX} boxes.\nTHE LIST:\n';
+  const values = { LEVEL: 'HSK 2', MIN: 6, MAX: 11 };
+  // One sentence per phrase: 女朋友 has one already.
+  assert.equal(examplePrompt(prompt, list, 1, values), 'Level HSK 2, 6–11 boxes.\nTHE LIST:\n哪 (1)\n国 (1)\n');
+  // Three per phrase: each word asks only for the sentences it still needs.
+  assert.equal(examplePrompt(prompt, list, 3, values), 'Level HSK 2, 6–11 boxes.\nTHE LIST:\n女朋友 (2)\n哪 (3)\n国 (3)\n');
+  assert.deepEqual([...sentencesNeeded(list, 2)], [['女朋友', 1], ['哪', 2], ['国', 2]]);
+  assert.equal(examplePrompt(prompt, list.filter(e => !['哪', '国'].includes(e.word)), 1, values), '');
+  // A word counts where it is printed: here the first 友 (printed) has none, although the grey
+  // 友 under 朋友 has one.
+  const printed = [entry('友'), entry('朋友', '', '', { examples: [ex('他是我的朋友。')] }), entry('友', '', '', { depth: 1, examples: [ex('他是我的朋友。')] })];
+  assert.equal(examplePrompt('{LEVEL}\n', printed, 1, { LEVEL: 'HSK 1' }), 'HSK 1\n友 (1)\n');
 });
 
-test('filling in example sentences: only where one is missing, never replacing one', () => {
+test('filling in example sentences: up to the chosen number, never replacing or doubling one', () => {
   const list = [
     entry('猫', 'māo', 'cat'),
-    entry('狗', 'gǒu', 'dog', { example: '我有一只狗。', examplePinyin: '', exampleMeaning: '' }),
+    entry('狗', 'gǒu', 'dog', { examples: [ex('我有一只狗。')] }),
     entry('鱼'),
     entry('猫', '', '', { depth: 1 }),
   ];
   const reply = readText([
-    '猫', '= 我喜欢猫。 | Wó xǐhuan māo. | I like cats. ?',
-    '狗', '= 狗很好。 | Gǒu hén hǎo. | Dogs are nice.',
+    '猫', '= 我喜欢猫。 | Wó xǐhuan māo. | I like cats. ?', '= 这只猫很小。 | Zhè zhī māo hěn xiǎo. | This cat is small.',
+    '狗', '= 狗很好。 | Gǒu hén hǎo. | Dogs are nice.', '= 我有一只狗。 | Wó yǒu yì zhī gǒu. | I have a dog.',
     '鱼 | yú | fish', '= 我不吃鱼。 | Wǒ bù chī yú. | I do not eat fish.',
   ].join('\n')).entries;
   assert.ok(allInList(list, reply));
-  const result = fillIn(list, reply);
-  const [cat, dog, fish, part] = result.entries;
-  assert.deepEqual([cat.example, cat.examplePinyin, cat.exampleUnsure, cat.unsure], ['我喜欢猫。', 'Wó xǐhuan māo.', true, false]);
-  assert.deepEqual([dog.example, dog.examplePinyin], ['我有一只狗。', '']);   // the owner's sentence stays
-  assert.deepEqual([fish.pinyin, fish.meaning, fish.example], ['yú', 'fish', '我不吃鱼。']);
-  assert.equal(part.example, '我喜欢猫。');                                   // every 猫 gets it
-  // 3 entries changed: 鱼 got pinyin and meaning; 2 words (猫 twice, 鱼) got a new sentence.
-  assert.deepEqual([result.updated, result.filled, result.examples, result.completed], [3, 1, 2, 0]);
-  assert.equal(list[0].example, undefined);                                   // the list itself is unchanged
-  // The same sentence without its pinyin and English gets them.
-  const same = fillIn([entry('狗', 'gǒu', 'dog', { example: '狗很好。' })], readText('狗\n= 狗很好。 | Gǒu hén hǎo. | Dogs are nice.').entries);
-  assert.deepEqual([same.updated, same.filled, same.examples, same.completed, same.entries[0].examplePinyin, same.entries[0].exampleMeaning],
-    [1, 0, 0, 1, 'Gǒu hén hǎo.', 'Dogs are nice.']);
+  // One sentence per phrase: 猫 gets the first; 狗 keeps its own, which gets its pinyin and English.
+  const one = fillIn(list, reply, 1);
+  const [cat, dog, fish, part] = one.entries;
+  assert.deepEqual(texts(cat), ['我喜欢猫。']);
+  assert.deepEqual([cat.examples[0].pinyin, cat.examples[0].unsure, cat.unsure], ['Wó xǐhuan māo.', true, false]);
+  assert.deepEqual(dog.examples, [ex('我有一只狗。', 'Wó yǒu yì zhī gǒu.', 'I have a dog.')]);
+  assert.deepEqual([fish.pinyin, fish.meaning, texts(fish)], ['yú', 'fish', ['我不吃鱼。']]);
+  assert.deepEqual(texts(part), ['我喜欢猫。']);   // every 猫 gets it
+  // updated: 猫 twice, 狗, 鱼; filled: 鱼; new sentences for the words 猫 and 鱼; completed: 狗.
+  assert.deepEqual([one.updated, one.filled, one.examples, one.sentences, one.completed], [4, 1, 2, 2, 1]);
+  assert.equal(list[0].examples, undefined);                // the list itself is unchanged
+  assert.deepEqual(list[1].examples, [ex('我有一只狗。')]);
+  // Three per phrase: 猫 gets both; 狗 gets 狗很好。 after its own.
+  const three = fillIn(list, reply, 3);
+  assert.deepEqual(texts(three.entries[0]), ['我喜欢猫。', '这只猫很小。']);
+  assert.deepEqual(texts(three.entries[1]), ['我有一只狗。', '狗很好。']);
+  assert.equal(three.sentences, 4);   // 2 for 猫 (counted once, although two entries got them), 1 for 狗, 1 for 鱼
 });
 
-test('example sentences longer than 30 boxes are not taken in', () => {
-  assert.deepEqual([EXAMPLE_MAX_BOXES, SHORT_EXAMPLE_BOXES], [30, 12]);
+test('example sentences longer than 30 boxes are not taken in, each on its own', () => {
+  assert.deepEqual([EXAMPLE_MAX_BOXES, SHORT_EXAMPLE_BOXES, MOST_EXAMPLES], [30, 12, 3]);
   const thirty = '我们明天下午三点在学校门口见面，然后一起去图书馆看书，好吗？';
   const thirtyOne = '我昨天晚上和几个老朋友一起去饭馆吃饭了，我们聊了三个多小时呢。';
   assert.deepEqual([[...thirty].length, [...thirtyOne].length], [EXAMPLE_MAX_BOXES, EXAMPLE_MAX_BOXES + 1]);
@@ -239,18 +250,18 @@ test('example sentences longer than 30 boxes are not taken in', () => {
   const thirteen = '我昨天晚上去朋友家吃饭了。';
   assert.equal([...thirteen].length, SHORT_EXAMPLE_BOXES + 1);
   const list = [
-    entry('见面', '', '', { example: thirty }),
-    entry('吃饭', '', '', { example: thirtyOne, examplePinyin: 'x', exampleMeaning: 'y', exampleUnsure: true }),
-    entry('吃饭', '', '', { depth: 1, example: thirtyOne }),
-    entry('朋友', '', '', { example: thirteen }),
+    entry('见面', '', '', { examples: [ex(thirty)] }),
+    entry('吃饭', '', '', { examples: [ex(thirtyOne, 'x', 'y', true), ex(thirteen)] }),
+    entry('吃饭', '', '', { depth: 1, examples: [ex(thirtyOne)] }),
+    entry('朋友'),
   ];
-  const { entries, dropped } = dropLongExamples(list);
-  assert.deepEqual(dropped, ['吃饭']);   // each word once
-  assert.equal(entries[0], list[0]);     // 30 boxes: kept, unchanged
-  assert.equal(entries[3], list[3]);     // 13 boxes: kept, unchanged
-  assert.deepEqual([entries[1].example, entries[1].examplePinyin, entries[1].exampleMeaning, entries[1].exampleUnsure], ['', '', '', false]);
-  assert.equal(entries[2].example, '');
-  assert.equal(list[1].example, thirtyOne);   // the list itself is unchanged
+  const { entries, dropped, count } = dropLongExamples(list);
+  assert.deepEqual([dropped, count], [['吃饭'], 2]);    // each word once; two sentences taken out
+  assert.equal(entries[0], list[0]);                    // 30 boxes: kept, unchanged
+  assert.deepEqual(texts(entries[1]), [thirteen]);      // its 13-box sentence stays
+  assert.deepEqual(texts(entries[2]), []);
+  assert.equal(entries[3], list[3]);
+  assert.deepEqual(texts(list[1]), [thirtyOne, thirteen]);   // the list itself is unchanged
 });
 
 test('a reply that only repeats the example sentences prompt\'s format example is noticed', () => {
@@ -260,19 +271,29 @@ test('a reply that only repeats the example sentences prompt\'s format example i
   assert.equal(isExamplePromptExample(echo, [entry('猫')]), false);   // a list with 猫: a real reply
 });
 
-test('prompts/examples.txt: its format example is EXAMPLE_PROMPT_EXAMPLE, keeps its own rules, and is not in the samples', () => {
+test('prompts/examples.txt: the app fills in its numbers; its format example is EXAMPLE_PROMPT_EXAMPLE and not in the samples', () => {
   const prompt = fs.readFileSync(path.join(ROOT, 'prompts', 'examples.txt'), 'utf8');
-  assert.ok(prompt.includes('{LEVEL}') && prompt.trimEnd().endsWith('THE LIST:'));
-  assert.equal(readText(prompt).echoedExample, true);
+  for (const key of ['{LEVEL}', '{MIN}', '{MAX}', '{LIMIT}', '{ROW}', '{WORDS}']) assert.ok(prompt.includes(key), key);
+  assert.ok(prompt.trimEnd().endsWith('THE LIST:'));
+  assert.equal(readText(prompt).echoedExample, true);   // pasting the prompt itself back is noticed
   const block = prompt.slice(prompt.indexOf('FORMAT EXAMPLE'), prompt.indexOf('THE LIST:')).split('\n').slice(1).join('\n');
   const entries = readText(block).entries;
   assert.deepEqual(entries.map(e => e.word), EXAMPLE_PROMPT_EXAMPLE);
+  assert.deepEqual(entries.map(e => e.examples.length), [1, 2]);   // the first word asked for 1, the second for 2
   for (const e of entries) {
-    // The short prompt's sentences are short: they are also printed under their word (large boxes).
-    assert.ok([...e.example].length <= SHORT_EXAMPLE_BOXES && e.example.includes(e.word), e.example);
-    assert.equal(countSyllables(e.examplePinyin), [...chineseChars(e.example)].length, e.examplePinyin);
-    assert.ok(e.exampleMeaning);
+    for (const s of e.examples) {
+      assert.ok([...s.text].length <= SHORT_EXAMPLE_BOXES && s.text.includes(e.word), s.text);
+      assert.equal(countSyllables(s.pinyin), [...chineseChars(s.text)].length, s.pinyin);
+      assert.ok(s.meaning);
+    }
   }
+  assert.equal(isExamplePromptExample(entries, [entry('女朋友')]), true);
+  // "Copy AI prompt: example sentences" fills in every number and adds the words that need sentences.
+  const copied = examplePrompt(prompt, [entry('哪', 'nǎ'), entry('国')], 2,
+    { LEVEL: 'HSK 3', MIN: 8, MAX: 17, LIMIT: 18, ROW: 18, WORDS: 10 });
+  assert.ok(!/\{[A-Z]+\}/.test(copied), 'no placeholder is left');
+  assert.ok(copied.includes('HSK 3') && copied.includes('8 to 17 boxes') && copied.includes('rows of 18 boxes'), copied);
+  assert.ok(copied.endsWith('THE LIST:\n哪 (2)\n国 (2)\n'), copied.slice(-40));
   const key = fs.readFileSync(path.join(ROOT, 'tests', 'fixtures', 'sample_key.txt'), 'utf8');
   for (const ch of EXAMPLE_PROMPT_EXAMPLE.join('')) {
     assert.equal(key.includes(ch), false, ch);
@@ -280,27 +301,27 @@ test('prompts/examples.txt: its format example is EXAMPLE_PROMPT_EXAMPLE, keeps 
   }
 });
 
-test('prompts/examples-long.txt: the long sentences prompt has the same format example words, with sentences of 15–25 boxes', () => {
-  const prompt = fs.readFileSync(path.join(ROOT, 'prompts', 'examples-long.txt'), 'utf8');
-  assert.ok(prompt.includes('{LEVEL}') && prompt.trimEnd().endsWith('THE LIST:'));
-  assert.ok(prompt.includes('FORMAT EXAMPLE (made-up, not the answer)'));
-  // Pasting the whole prompt back is noticed: it is not an answer.
-  assert.equal(readText(prompt).echoedExample, true);
-  const block = prompt.slice(prompt.indexOf('FORMAT EXAMPLE'), prompt.indexOf('THE LIST:')).split('\n').slice(1).join('\n');
-  const entries = readText(block).entries;
-  // The same words as the short prompt, so a reply that only repeats them is noticed the same way.
-  assert.deepEqual(entries.map(e => e.word), EXAMPLE_PROMPT_EXAMPLE);
-  assert.equal(isExamplePromptExample(entries, [entry('女朋友')]), true);
-  for (const e of entries) {
-    const boxes = [...e.example].length;
-    assert.ok(boxes >= 15 && boxes <= 25 && boxes <= EXAMPLE_MAX_BOXES, `${e.example}: ${boxes} boxes`);
-    assert.ok(e.example.includes(e.word), e.example);
-    assert.equal(countSyllables(e.examplePinyin), [...chineseChars(e.example)].length, e.examplePinyin);
-    assert.ok(e.exampleMeaning && e.exampleMeaning.split(/\s+/).length <= 20, e.exampleMeaning);
-  }
-  // "Copy AI prompt: example sentences" fills in the level and adds the words.
-  const copied = examplePrompt(prompt, [entry('哪', 'nǎ'), entry('国')], 3);
-  assert.ok(!copied.includes('{LEVEL}') && copied.includes('HSK 3') && copied.endsWith('THE LIST:\n哪\n国\n'));
+test('upgradeEntries: a list kept by an older version gets its sentences in `examples`; copies of a word fold into it', () => {
+  const stored = [
+    { word: '熊猫', depth: 0, pinyin: 'xióngmāo', example: '熊猫在吃竹子。', examplePinyin: 'Xióngmāo zài chī zhúzi.', exampleMeaning: 'The panda is eating bamboo.', exampleUnsure: false },
+    { word: '熊猫', depth: 1, pinyin: 'xióngmāo', example: '你见过熊猫吗？', examplePinyin: '', exampleMeaning: '', exampleUnsure: true },
+    { word: '熊猫', depth: 2, pinyin: 'xióngmāo', example: '我们去看熊猫吧！' },
+    { word: '姐姐', depth: 0 },
+    { word: '姐', depth: 1 },
+    { word: '姐', depth: 1, example: '' },
+  ];
+  const out = upgradeEntries(stored);
+  // The copies of 熊猫 (its 2nd and 3rd sentence) fold into it; 姐 twice under 姐姐 is real.
+  assert.deepEqual(out.map(e => `${'>'.repeat(e.depth)}${e.word}`), ['熊猫', '姐姐', '>姐', '>姐']);
+  assert.deepEqual(out[0].examples, [
+    ex('熊猫在吃竹子。', 'Xióngmāo zài chī zhúzi.', 'The panda is eating bamboo.'),
+    ex('你见过熊猫吗？', '', '', true),
+    ex('我们去看熊猫吧！'),
+  ]);
+  assert.ok(out.every(e => !('example' in e) && !('exampleUnsure' in e)));
+  assert.equal(out[1].examples, undefined);      // no sentence: nothing added
+  assert.equal(stored[0].examples, undefined);   // the old list is not changed
+  assert.deepEqual(upgradeEntries(out), out);    // a list in the new form stays the same
 });
 
 test('pinyin check of a sentence: an r-ending (儿) may share a syllable anywhere, a missing syllable is still caught', () => {

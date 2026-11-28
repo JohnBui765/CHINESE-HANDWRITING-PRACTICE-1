@@ -1,6 +1,7 @@
 You are helping a beginner learn Chinese with a handwriting-practice app. The learner is at
-{LEVEL}. For EACH word in the list at the end, write ONE example sentence that uses it. The
-learner cannot check your work: a flagged sentence (" ?") is better than a silent mistake.
+{LEVEL}. For EACH word in the list at the end, write as many example sentences as the number in
+brackets after it says. The learner cannot check your work: a flagged sentence (" ?") is better
+than a silent mistake.
 
 THE SENTENCE
 1. Natural and correct: something a native speaker would really say in everyday life. No
@@ -9,17 +10,22 @@ THE SENTENCE
    not sure of a word's level, choose a simpler word.
 3. Use the word exactly as it is written in the list, in one piece, in its most common
    meaning. Never change, split or replace its characters.
-4. Short: 5 to 10 boxes, never more than 12. Each Chinese character is one box, and so is
-   each punctuation mark. Longer sentences do not fit under the word on the sheet.
-5. Simplified characters and Chinese punctuation; end with 。？ or ！. Write numbers in
+4. Length: each Chinese character is one box, and so is each punctuation mark. The learner
+   copies each sentence by hand in rows of {ROW} boxes. Each sentence has {MIN} to {MAX} boxes,
+   never more than {LIMIT}: a longer one puts a box or two on an extra row and wastes paper. If
+   a natural sentence is too short, add a natural detail (a time, a place, a person); never add
+   filler words. Two short parts joined with a comma are fine.
+5. Different: the sentences of one word show it in different situations (for example a
+   statement, a question, a sentence with 不 or 没). Do not only swap one word.
+6. Simplified characters and Chinese punctuation; end with 。？ or ！. Write numbers in
    Chinese characters (三, not 3).
 
 PINYIN (of the whole sentence, as it is said)
-6. Tone marks (ā á ǎ à), never tone numbers. The syllables of one word written together
+7. Tone marks (ā á ǎ à), never tone numbers. The syllables of one word written together
    (péngyou), words separated by spaces, the first word and names capitalised, and the
-   sentence's end mark in English form (. ? !).
-7. Neutral tones and r-endings as in the dictionary (péngyou, xuésheng, 哪儿 nǎr).
-8. Apply these tone changes, and no others:
+   sentence's punctuation in English form (, . ? !).
+8. Neutral tones and r-endings as in the dictionary (péngyou, xuésheng, 哪儿 nǎr).
+9. Apply these tone changes, and no others:
    a. 3rd + 3rd (the second not neutral): the first becomes 2nd (你好 ní hǎo; 我有 wó yǒu).
       For three or more 3rd tones, work from the smallest meaning unit outward, using the
       tones as already changed: 我也很好 = [我也][很好] → wó yě hén hǎo.
@@ -36,23 +42,28 @@ PINYIN (of the whole sentence, as it is said)
    g. 七 and 八 never change.
 
 ENGLISH
-9. A natural English translation of the sentence: at most 10 words, no notes, no brackets.
+10. A natural English translation of each sentence: at most {WORDS} words, no notes, no
+    brackets.
 
 OUTPUT: reply with ONLY one code block in exactly this format, nothing before or after it.
-- For each word of the list, in the same order: the word alone on its line, exactly as
-  given; directly under it, its sentence line:
+- For each word of the list, in the same order: the word alone on its line, exactly as given
+  (without the number in brackets); directly under it, as many sentence lines as that number:
   = sentence | pinyin as said | English translation
-- End the sentence line with " ?" if you are not sure that it is natural and correct.
+- End a sentence line with " ?" if you are not sure that it is natural and correct.
 
 CHECK
-- Every word of the list is there, in order, each with one sentence line.
-- Each sentence contains its word unchanged and has at most 12 boxes.
+- Every word of the list is there, in order, with as many sentence lines as its number.
+- Count the boxes of every sentence, one character or mark at a time: {MIN} to {MAX}, never
+  more than {LIMIT}. Rewrite any sentence outside that.
+- Each sentence contains its word unchanged, and the sentences of one word are different.
 - Each sentence's pinyin has one syllable for each character (哪儿 nǎr: one for two).
 
 FORMAT EXAMPLE (made-up, not the answer):
+(Here the list asked for 1 sentence for the first word and 2 for the second.)
 猫
 = 我喜欢猫。 | Wó xǐhuan māo. | I like cats.
 下雨
 = 今天下雨了。 | Jīntiān xià yǔ le. | It is raining today.
+= 明天会下雨吗？ | Míngtiān huì xià yǔ ma? | Will it rain tomorrow?
 
 THE LIST:

@@ -462,13 +462,19 @@ test('example sentences: the prompt, filling in, the 30-box limit, Edit, the che
   await page.waitForTimeout(300);
   await pasteAndRead(page, '# Bài 7\n女朋友 | nǚ péngyou | girlfriend\n号 | hào | number\n明天 | míngtiān | tomorrow\n你好！ | Ní hǎo! | Hello!');
 
-  // The prompt asks, at the chosen level, for the words without a sentence (not for the sentence).
+  // The level is chosen on tab 2 (under Sentence sheet). The prompt asks, at that level, for the
+  // words without a sentence (not for the sentence), each with how many it needs.
+  await page.click('#tab-sheet');
+  await page.check('input[name="sheet-type"][value="sentences"]');
   await page.selectOption('#example-level', '2');
+  await page.check('input[name="sheet-type"][value="grid"]');
+  await page.click('#tab-words');
+  assert.match(await page.textContent('#example-settings'), /1 sentence\(s\) per phrase at HSK 2, 6–11 boxes long \(to fit 15 mm boxes on 1 line\)/);
   await page.click('#copy-example-prompt');
   await page.waitForSelector('#list-message.ok');
   let copied = await page.evaluate(() => navigator.clipboard.readText());
-  assert.ok(copied.includes('HSK 2') && !copied.includes('{LEVEL}'), copied.slice(0, 120));
-  assert.ok(copied.endsWith('THE LIST:\n女朋友\n号\n明天\n'), copied.slice(-60));
+  assert.ok(copied.includes('HSK 2') && !/\{[A-Z]+\}/.test(copied), copied.slice(0, 120));
+  assert.ok(copied.endsWith('THE LIST:\n女朋友 (1)\n号 (1)\n明天 (1)\n'), copied.slice(-60));
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('chinese-handwriting-practice-1.settings')).exampleLevel), 2);
 
   // The reply fills in, without a question; a sentence of more than 30 boxes is refused and named.
@@ -478,7 +484,7 @@ test('example sentences: the prompt, filling in, the 30-box limit, Edit, the che
     '明天\n= 明天你去哪儿玩？ | Míngtiān nǐ qù nǎr wán? | Where will you go for fun tomorrow? ?\n```');
   assert.equal(questions, 0);
   const message = await page.textContent('#message');
-  assert.match(message, /Added an example sentence to 2 word\(s\)/);
+  assert.match(message, /Added 2 example sentence\(s\) to 2 word\(s\)/);
   assert.match(message, /1 example sentence\(s\) had more than 30 boxes and were not added \(号\)/);
   // The check screen shows each sentence with its word underlined, and the AI's "?" as a warning.
   assert.equal(await page.textContent('#list .word:nth-child(1) .example u'), '女朋友');
@@ -491,29 +497,29 @@ test('example sentences: the prompt, filling in, the 30-box limit, Edit, the che
   // Asked again, the prompt lists only the word still without one.
   await page.click('#copy-example-prompt');
   copied = await page.evaluate(() => navigator.clipboard.readText());
-  assert.ok(copied.endsWith('THE LIST:\n号\n'), copied.slice(-40));
+  assert.ok(copied.endsWith('THE LIST:\n号 (1)\n'), copied.slice(-40));
 
   // Edit refuses more than 30 boxes (said inside the form) and takes a shorter sentence.
   await page.click('#list .word:nth-child(2) button[data-action="edit"]');
-  await page.fill('.edit-form input[name="example"]', tooLong);
+  await page.fill('.edit-form input[name="example0"]', tooLong);
   await page.click('.edit-form button[type="submit"]');
   assert.match(await page.textContent('.edit-form .form-message'), /has 32 boxes; at most 30/);
-  await page.fill('.edit-form input[name="example"]', '今天是星期一.');
+  await page.fill('.edit-form input[name="example0"]', '今天是星期一.');
   await page.click('.edit-form button[type="submit"]');
   const flags = await flagsOf(page, 1);
   assert.ok(flags.some(f => f.startsWith('warn') && f.includes('does not contain 号')), flags.join(' / '));
   assert.ok(flags.some(f => f.includes('has no pinyin and no English')), flags.join(' / '));
   await page.click('#list .word:nth-child(2) button[data-action="edit"]');
-  await page.fill('.edit-form input[name="example"]', '今天几号？');
-  await page.fill('.edit-form input[name="examplePinyin"]', 'Jīntiān jǐ hào?');
-  await page.fill('.edit-form input[name="exampleMeaning"]', 'What is the date today?');
+  await page.fill('.edit-form input[name="example0"]', '今天几号？');
+  await page.fill('.edit-form input[name="examplePinyin0"]', 'Jīntiān jǐ hào?');
+  await page.fill('.edit-form input[name="exampleMeaning0"]', 'What is the date today?');
   await page.click('.edit-form button[type="submit"]');
   assert.deepEqual(await flagsOf(page, 1), []);
 
   // Tab 2 says where the sentences are printed; the large-box PDF has them.
   await page.click('#tab-sheet');
   assert.match(await page.textContent('#example-note'),
-    /3 word\(s\) have an example sentence: it is printed on the sentence sheet, and under its word on the grid sheet with large boxes/);
+    /3 word\(s\) have example sentences: they are printed on the sentence sheet, and the first one under its word on the grid sheet with large boxes/);
   const { file } = await makePdf(page, 'large', 'examples-large.pdf');
   assert.equal(await page.textContent('#example-note'), '');
   if (HAVE_PYMUPDF) {
@@ -625,15 +631,17 @@ test('sentence sheet: each different sentence once, its phrase above it, long se
     assert.ok(text.includes('- The weather is nice today; my friend and I go to the shop to buy fruit.'), text);
   }
 
-  // The long example sentences prompt asks for 15–25 boxes, for the words without a sentence.
-  await page.click('#tab-words');
-  await page.selectOption('#example-length', 'long');
-  await page.click('#copy-example-prompt');
-  await page.waitForSelector('#list-message.ok');
+  // The example sentences prompt follows the sentence sheet's settings: 2 lines of 12 mm boxes,
+  // 3 sentences per phrase, asking each word only for the sentences it still needs.
+  await page.check('input[name="example-lines"][value="2"]');
+  await page.selectOption('#example-count', '3');
+  await page.click('#copy-example-prompt-2');
+  await page.waitForSelector('#sentence-message.ok');
   const copied = await page.evaluate(() => navigator.clipboard.readText());
-  assert.ok(copied.includes('15 to 25 boxes, never more than 30') && copied.endsWith('THE LIST:\n对不起\n好\n'), copied.slice(-80));
-  assert.match(await page.textContent('#list-message'), /long sentences, 15–25 boxes/);
-  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('chinese-handwriting-practice-1.settings')).exampleLength), 'long');
+  assert.ok(copied.includes('22 to 29 boxes') && copied.includes('never more than 30') && copied.includes('rows of 15 boxes'), copied.slice(0, 400));
+  assert.ok(copied.endsWith('THE LIST:\n请问 (2)\n不 (2)\n对不起 (3)\n朋友 (2)\n好 (3)\n'), copied.slice(-80));
+  assert.match(await page.textContent('#sentence-message'), /3 sentence\(s\) per phrase, HSK 1, 22–29 boxes \(for 12 mm boxes on 2 lines\)/);
+  await page.click('#tab-words');
 
   // A list without sentences cannot make a sentence sheet.
   await page.click('#clear-list');
@@ -641,6 +649,76 @@ test('sentence sheet: each different sentence once, its phrase above it, long se
   await page.click('#tab-sheet');
   assert.match(await page.textContent('#sheet-summary'), /There are no sentences in the list yet/);
   assert.equal(await page.isDisabled('#make-pdf'), true);
+  assert.deepEqual(problems, []);
+  await context.close();
+});
+
+test('1–3 example sentences per phrase: the prompt asks for what each word needs; a sentence that does not fit is left out', async () => {
+  const { context, page, problems } = await openApp({ permissions: ['clipboard-read', 'clipboard-write'] });
+  page.on('dialog', dialog => dialog.accept());
+  await page.waitForTimeout(300);
+  await pasteAndRead(page, '# Bài 8\n房间 | fángjiān | room\n= 我的房间很大。 | Wǒ de fángjiān hěn dà. | My room is big.\n电视 | diànshì | TV');
+
+  // Tab 2, under Sentence sheet: 10 mm boxes, 1 line, 2 sentences per phrase.
+  await page.click('#tab-sheet');
+  await page.check('input[name="sheet-type"][value="sentences"]');
+  await page.check('input[name="sentence-box"][value="10"]');
+  await page.check('input[name="example-lines"][value="1"]');
+  await page.selectOption('#example-count', '2');
+  await page.click('#copy-example-prompt-2');
+  await page.waitForSelector('#sentence-message.ok');
+  let copied = await page.evaluate(() => navigator.clipboard.readText());
+  assert.ok(copied.includes('8 to 17 boxes') && copied.includes('never more than 18') && copied.includes('rows of 18 boxes'), copied.slice(0, 400));
+  assert.ok(copied.endsWith('THE LIST:\n房间 (1)\n电视 (2)\n'), copied.slice(-60));
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('chinese-handwriting-practice-1.settings')));
+  assert.deepEqual([saved.sentenceBox, saved.exampleLines, saved.exampleCount], [10, 1, 2]);
+  assert.match(await page.textContent('#example-settings'), /2 sentence\(s\) per phrase at HSK 1, 8–17 boxes long \(to fit 10 mm boxes on 1 line\)/);
+
+  // The reply: 房间's sentence has 20 boxes, 2 of them on a second row of 18: it is left out and named.
+  await page.click('#tab-words');
+  await pasteAndRead(page, '```\n房间\n' +
+    '= 我的房间不大，里面有一张桌子和一台电脑。 | Wǒ de fángjiān bú dà, lǐmiàn yǒu yì zhāng zhuōzi hé yì tái diànnǎo. | My room is not big; it has a desk and a computer.\n' +
+    '电视\n= 我不看电视。 | Wǒ bú kàn diànshì. | I do not watch TV.\n' +
+    '= 我和我爸爸晚上一起看电视。 | Wǒ hé wǒ bàba wǎnshang yìqǐ kàn diànshì. | My dad and I watch TV in the evening.\n```');
+  const message = await page.textContent('#message');
+  assert.match(message, /Added 2 example sentence\(s\) to 1 word\(s\)/);
+  assert.match(message, /1 example sentence\(s\) did not fit 10 mm boxes on 1 line and were not added \(房间\)/);
+  // The check screen numbers the sentences of a word that has several.
+  assert.equal(await page.locator('#list .word:nth-child(2) .example').count(), 2);
+  assert.match(await page.locator('#list .word:nth-child(2) .example').nth(1).textContent(), /^2\. 我和我爸爸晚上一起看电视。/);
+  // Asked again, the prompt asks only for the sentence 房间 still needs.
+  await page.click('#copy-example-prompt');
+  await page.waitForSelector('#list-message.ok');
+  copied = await page.evaluate(() => navigator.clipboard.readText());
+  assert.ok(copied.endsWith('THE LIST:\n房间 (1)\n'), copied.slice(-40));
+
+  // Edit has three sentences, each with its pinyin and English; a typed sentence is kept.
+  await page.click('#list .word:nth-child(1) button[data-action="edit"]');
+  assert.equal(await page.locator('.edit-form input[name^="example"]').count(), 9);
+  await page.fill('.edit-form input[name="example1"]', '房间里有电视。');
+  await page.fill('.edit-form input[name="examplePinyin1"]', 'Fángjiān li yǒu diànshì.');
+  await page.fill('.edit-form input[name="exampleMeaning1"]', 'There is a TV in the room.');
+  await page.click('.edit-form button[type="submit"]');
+  assert.equal(await page.locator('#list .word:nth-child(1) .example').count(), 2);
+
+  // 15 mm boxes hold 12 per row: the 13-box sentence of 电视 no longer fits one line (orange).
+  await page.click('#tab-sheet');
+  await page.check('input[name="sentence-box"][value="15"]');
+  await page.click('#tab-words');
+  const flags = await flagsOf(page, 1);
+  assert.ok(flags.some(f => f.startsWith('warn') && f.includes('Sentence 2: Does not fit 15 mm boxes on 1 line (13 boxes need 2 lines of 12)')),
+    flags.join(' / '));
+
+  // The sentence sheet prints all four sentences; Save list keeps them, one "= " line each.
+  await page.click('#tab-sheet');
+  assert.match(await page.textContent('#sheet-summary'), /“Bài 8”: 4 sentence\(s\) on/);
+  await page.click('#make-pdf');
+  await page.waitForSelector('#save-pdf:not([hidden])', { timeout: 60_000 });
+  await page.click('#tab-words');
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#save-list')]);
+  const list = fs.readFileSync(await download.path(), 'utf8');
+  assert.match(list, /^房间 \| fángjiān \| room\n= 我的房间很大。 [^\n]*\n= 房间里有电视。 \| Fángjiān li yǒu diànshì\. \| There is a TV in the room\.$/m);
+  assert.match(list, /^电视 \| diànshì \| TV\n= 我不看电视。[^\n]*\n= 我和我爸爸晚上一起看电视。/m);
   assert.deepEqual(problems, []);
   await context.close();
 });

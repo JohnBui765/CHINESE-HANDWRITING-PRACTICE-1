@@ -36,16 +36,16 @@ You need the internet only for this step.
 Choose one way to bring in words:
 
 - **Paste** any text and press **Read text**. Only Chinese words are kept; pinyin, Vietnamese,
-  English and numbers are thrown away. A lesson list can carry pinyin and meaning, the
-  characters of a word (lines starting with `>`), and sentences, like this:
+  English and numbers are thrown away. A lesson list can carry pinyin, the part of speech and
+  the meaning, the characters of a word (lines starting with `>`), and sentences, like this:
   ```
   # Bài 5
-  女朋友 | nǚ péngyou | girlfriend
+  女朋友 | nǚ péngyou | n. | girlfriend
   = 我有一个女朋友。 | Wó yǒu yí ge nǚ péngyou. | I have a girlfriend.
   > 女 | nǚ | woman
   > 朋 | péng | friend
   > 友 | yǒu → you | friend
-  哪 | nǎ | which
+  哪 | nǎ | pron. | which
   你好！ | Ní hǎo! | Hello!
   国
   ```
@@ -83,10 +83,18 @@ Choose one way to bring in words:
   characters** (under the list) does it for every word. Each character gets its syllable from
   the word's pinyin, with an orange note: tones can change inside a word (友 is *yǒu* on its
   own, but *you* in 朋友). To get each character's own pinyin and meaning, press **Copy AI
-  prompt: pinyin & meaning**, paste it into an AI chat, then paste the AI's reply into the box
-  at the top and press **Read text**: it fills in your list instead of replacing it. It only
-  fills what is missing (and the syllables taken from a word); pinyin and meanings you typed
-  yourself are kept.
+  prompt: pinyin, part of speech & meaning**, paste it into an AI chat, then paste the AI's
+  reply into the box at the top and press **Read text**: it fills in your list instead of
+  replacing it. It only fills what is missing (and the syllables taken from a word); pinyin,
+  parts of speech and meanings you typed yourself are kept.
+- **Parts of speech (词性 cíxìng)**: each word shows its part of speech after the pinyin, as the
+  Chinese term, its pinyin and the English abbreviation: 名词 míngcí n. (noun), 动词 dòngcí v.
+  (verb) and so on. The AI decides it: the worksheet and sentence prompts ask for it, and
+  **Copy AI prompt: pinyin, part of speech & meaning** asks for the words that have none yet.
+  Set phrases such as 你好 have none. The characters under a word have none (only words and the
+  chunks of a sentence do). **Edit** lets you choose one or two, or "none". Open **Parts of
+  speech · 词性 cíxìng** under the list for all 16 with their pinyin and English. Every sheet
+  prints it: on small boxes in grey in the print row right after the word.
 - **Example sentences** help you remember a word in context. Each word can have **1 to 3**.
   Choose the settings on tab 2 under **Sentence sheet**: box size, **length of each sentence**
   (1 line or 2 lines of boxes), **example sentences per phrase** (1–3) and the level (HSK 1–6).
@@ -124,8 +132,10 @@ Choose one way to bring in words:
 ### Tab 2 · Make sheet
 
 1. Choose the box size:
-   - **Small boxes**: 10 mm, 18 per row, 26 rows per page, no pinyin.
-   - **Large boxes**: 15 mm, 12 per row, a line above each word with its pinyin and meaning. A
+   - **Small boxes**: 10 mm, 18 per row, 26 rows per page, no pinyin; the part of speech in grey
+     after the word.
+   - **Large boxes**: 15 mm, 12 per row, a line above each word with its pinyin, part of speech
+     and meaning. A
      word's short example sentence (if it has one) is written in KaiTi in a row under the model
      rows, and printed small with its pinyin and English under the word's boxes, the word
      underlined.
@@ -141,7 +151,8 @@ The sheets are made for black-and-white printing on A4.
 
 On tab 2, choose **Sheet type → Practice sheet** to get a test sheet instead of a copy grid:
 
-- **Part 1 · Model list**: every word with its pinyin and meaning (also your answer key).
+- **Part 1 · Model list**: every word with its pinyin, part of speech and meaning (also your
+  answer key).
 - **Part 2 · Side B only**: pinyin and meaning with empty boxes; write the characters.
 - **Part 3 · Mixed practice**: the words again in a new random order, in rounds. Sometimes the word
   is shown (write its pinyin and meaning on the line), sometimes the pinyin (write the word).
@@ -159,7 +170,8 @@ For practising whole sentences. On tab 2, choose **Sheet type → Sentence sheet
 
 - Every sentence of your list gets its own block, once (the same sentence under two words is
   printed once). A word with three example sentences gets three blocks. The words themselves and their characters are not printed.
-- Above the boxes: the word the sentence was written for, in KaiTi, with its pinyin and meaning.
+- Above the boxes: the word the sentence was written for, in KaiTi, with its pinyin, part of
+  speech and meaning.
   Its boxes are **underlined** in the sentence, so you can find it by its shape.
 - Then the sentence in KaiTi with the print form under it (a long sentence carries on to the
   next row), then empty rows to copy it, and under the boxes its pinyin and English (on two

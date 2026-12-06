@@ -1,6 +1,7 @@
 You are helping a beginner learn Chinese with a handwriting-practice app. For EACH line of
-the list at the end, give its pinyin and a short English meaning. Accuracy is the only goal:
-the learner cannot check your work. A flagged guess (" ?") is better than a silent mistake.
+the list at the end, give its pinyin, its part of speech and a short English meaning.
+Accuracy is the only goal: the learner cannot check your work. A flagged guess (" ?") is
+better than a silent mistake.
 
 THE LIST
 1. A line with a character, word or sentence is an item on its own.
@@ -20,6 +21,31 @@ MEANING
 6. 1-5 English words. A "> " line gets the character's own meaning (友: friend); characters
    that only do grammar get their job in brackets: 们 (plural suffix). A sentence gets an
    English translation.
+
+PART OF SPEECH
+7. A character or word on its own, and a "> " line under a sentence (a chunk of it), gets
+   the part of speech (词性) it has in the meaning you give, as one of these abbreviations:
+     n.       noun (名词; also names, places and time words such as 今天)
+     v.       verb (动词)
+     adj.     adjective (形容词)
+     pron.    pronoun (代词)
+     adv.     adverb (副词)
+     prep.    preposition (介词)
+     conj.    conjunction (连词)
+     part.    particle (助词: 吗, 的, 了)
+     num.     numeral (数词)
+     m.       measure word (量词: 个, 本)
+     num.-m.  numeral + measure word in one word (数量词)
+     int.     interjection (叹词: 喂)
+     onom.    onomatopoeia (拟声词)
+     mod.     modal verb (能愿动词: 会, 能, 可以)
+     pref.    prefix (前缀: 第)
+     suf.     suffix (后缀: 们)
+   - Two parts of speech in the meaning: both, main one first, joined by "/" (对 as "right;
+     towards": adj./prep.). Never more than two.
+   - A set phrase or greeting that is not one part of speech (你好, 不客气) gets "-", and so
+     does a sentence.
+   - A "> " line under a word (one of its characters) gets no part of speech.
 
 TONE CHANGES (inside the item above a "> " line)
 a. 3rd + 3rd (the second not neutral): the first becomes 2nd (你好: 你 nǐ → ní). For three or
@@ -43,13 +69,14 @@ i. No other tone changes; 七 and 八 never change.
 OUTPUT: reply with ONLY one code block in exactly this format, nothing before or after it.
 - Keep every line of the list, in the same order, with its "> " if it has one. Do not add,
   remove, merge, change or convert any character.
-- An item:     item | pinyin | meaning
-- A "> " line: > character | pinyin (plus " → " and the tone as said, if it changes) | meaning
+- An item:     item | pinyin | part of speech | meaning
+- A "> " line under a word:      > character | pinyin (plus " → " and the tone as said, if it changes) | meaning
+- A "> " line under a sentence:  > chunk | pinyin (plus " → " and the tone as said, if it changes) | part of speech | meaning
 - End a line with " ?" if you are not sure of it.
 
 FORMAT EXAMPLE (made-up, not the answer):
-山 | shān | mountain
-水果 | shuǐguǒ | fruit
+山 | shān | n. | mountain
+水果 | shuǐguǒ | n. | fruit
 > 水 | shuǐ → shuí | water
 > 果 | guǒ | fruit
 

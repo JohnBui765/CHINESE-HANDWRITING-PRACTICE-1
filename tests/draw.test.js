@@ -137,6 +137,32 @@ test('a sentence and an arrow end up in the PDF text, in both sheets', { skip: !
   }
 });
 
+test('the part of speech is printed on every sheet, in the print font', { skip: !HAVE_PYMUPDF && 'PyMuPDF not available' }, async () => {
+  const items = [
+    { word: '女朋友', pinyin: 'nǚ péngyou', partOfSpeech: 'n.', meaning: 'girlfriend', rows: 1 },
+    { word: '对', pinyin: 'duì', partOfSpeech: 'adj./prep.', meaning: 'right; towards', rows: 1 },
+    { word: '会', pinyin: 'huì', partOfSpeech: 'mod.', meaning: 'can', rows: 1 },
+    { word: '你好', pinyin: 'nǐ hǎo', partOfSpeech: '-', meaning: 'hello', rows: 1 },
+  ];
+  const labels = ['名词 míngcí n.', '形容词 xíngróngcí adj. / 介词 jiècí prep.', '能愿动词 néngyuàn dòngcí mod.'];
+  const sentences = sentenceItems(readText(
+    '女朋友 | nǚ péngyou | n. | girlfriend\n= 我有女朋友。 | Wó yǒu nǚ péngyou. | I have a girlfriend.').entries);
+  for (const [name, layout, want] of [
+    ['pos-small.pdf', layoutSheet(items, 'small'), labels],
+    ['pos-large.pdf', layoutSheet(items, 'large'), labels],
+    ['pos-practice.pdf', layoutPractice(items, { box: 14, rounds: 1, seed: 3 }), labels],
+    ['pos-sentences.pdf', layoutSentences(sentences, { box: 15, copies: 2 }), labels.slice(0, 1)],
+  ]) {
+    const file = path.join(OUT, name);
+    fs.writeFileSync(file, await drawSheet(layout, fonts, 'Parts of speech'));
+    const result = check(file, '--json');
+    const text = result.text.join('\n').replace(/[ \t]+/g, ' ');
+    for (const piece of want) assert.ok(text.includes(piece), `${name}: ${piece}`);
+    // "-" (none) prints nothing.
+    assert.ok(!/短语|phrase/.test(text), name);
+  }
+});
+
 // The underline is checked against the characters' own boxes, as PyMuPDF reads them.
 const UNDERLINE_CHECK = `
 import sys, json, pymupdf

@@ -3,8 +3,11 @@
 
 import {
   readText, compareReplies, countSyllables, toLessonText, safeFileName, boxText, chineseChars, splitArrow, PUNCTUATION,
-  EXAMPLE_MAX_BOXES, SHORT_EXAMPLE_BOXES, MOST_EXAMPLES, isSentence, examplesOf,
+  EXAMPLE_MAX_BOXES, SHORT_EXAMPLE_BOXES, MOST_EXAMPLES, isSentence, examplesOf, partOfSpeechFlags,
 } from './extract.js';
+import {
+  PARTS_OF_SPEECH, MOST_PARTS_OF_SPEECH, NO_PART_OF_SPEECH, partOfSpeechLabel, partsOfSpeechOf,
+} from './parts-of-speech.js';
 import { readFile } from './readers.js';
 import { layoutSheet, emptyRows, modelLines, tooLongForPage, exampleUnderline, exampleRows, SIZES } from './layout.js';
 import { layoutPractice, practiceTooLong } from './practice.js';
@@ -96,11 +99,15 @@ function checkEntry(entry, index) {
   if (entry.compare === 'differs') warnings.push(`The second AI read “${entry.other}”`);
   if (entry.compare === 'onlyA') warnings.push('Only the first AI found this word');
   if (entry.compare === 'onlyB') warnings.push('Only the second AI found this word');
+  if (entry.otherPartOfSpeech) {
+    const theirs = partOfSpeechLabel(entry.otherPartOfSpeech);
+    warnings.push(theirs ? `The second AI says the part of speech is ${theirs}` : 'The second AI says it has no part of speech');
+  }
   // A character made by Split: its pinyin came from the word it was in.
   if (entry.splitFrom && entry.pinyin) {
     warnings.push(`Pinyin taken from ${entry.splitFrom}: check it on its own (tones can change inside a word)`);
   } else if (entry.splitFrom) {
-    warnings.push(`The pinyin of ${entry.splitFrom} could not be split: add it with Edit or “Copy AI prompt: pinyin & meaning”`);
+    warnings.push(`The pinyin of ${entry.splitFrom} could not be split: add it with Edit or “Copy AI prompt: pinyin, part of speech & meaning”`);
   }
   const fits = isSentence(entry.word) ? sentencePinyinFits : pinyinFits;
   if (entry.pinyin && !fits(entry.pinyin, chars)) {
@@ -260,9 +267,26 @@ function editForm(entry, index) {
       el('label', {}, `Its pinyin`, el('input', { type: 'text', name: `examplePinyin${k}`, value: sentence.pinyin })),
       el('label', {}, `Its English`, el('input', { type: 'text', name: `exampleMeaning${k}`, value: sentence.meaning })));
   }
+  // A word or a chunk of a sentence has a part of speech (two when its meaning covers two
+  // uses); sentences and the characters under a word have none.
+  const posFields = [];
+  if (partOfSpeechFlags(list.entries)[index]) {
+    const current = entry.partOfSpeech === NO_PART_OF_SPEECH ? [NO_PART_OF_SPEECH]
+      : partsOfSpeechOf(entry.partOfSpeech).map(pos => pos.abbr);
+    for (let k = 0; k < MOST_PARTS_OF_SPEECH; k++) {
+      const first = k === 0
+        ? [['', '(not known yet)'], [NO_PART_OF_SPEECH, 'none: a set phrase or a greeting']]
+        : [['', '(no second one)']];
+      const choices = [...first, ...PARTS_OF_SPEECH.map(pos => [pos.abbr, `${pos.zh} ${pos.pinyin} · ${pos.en} (${pos.abbr})`])];
+      const select = el('select', { name: `partOfSpeech${k}`, lang: 'zh' },
+        ...choices.map(([value, text]) => el('option', { value, selected: (current[k] || '') === value ? true : null }, text)));
+      posFields.push(el('label', {}, k === 0 ? 'Part of speech' : 'Second part of speech (when the meaning has two uses)', select));
+    }
+  }
   const form = el('form', { class: 'edit-form', 'data-index': index },
     el('label', {}, 'Word', el('input', { type: 'text', name: 'word', lang: 'zh', value: entry.word })),
     el('label', {}, 'Pinyin (a tone change: nǐ → ní)', el('input', { type: 'text', name: 'pinyin', value: pinyinText(entry) })),
+    ...posFields,
     el('label', {}, 'Meaning', el('input', { type: 'text', name: 'meaning', value: entry.meaning })),
     ...exampleFields,
     el('p', { class: 'message problem form-message', role: 'alert' }),
@@ -284,6 +308,8 @@ function wordRow(entry, index, repeat) {
   const depth = entry.depth || 0;
   const info = [];
   if (entry.pinyin) info.push(el('b', {}, pinyinText(entry)));
+  const posLabel = partOfSpeechLabel(entry.partOfSpeech);   // nothing for none ("-") or not known
+  if (posLabel) info.push(' ', el('span', { class: 'pos', lang: 'zh' }, posLabel));
   if (entry.meaning) info.push(' ', entry.meaning);
   if (depth === 0 && entry.page !== null && entry.page !== undefined) info.push(` · page ${entry.page}`);
 
@@ -381,6 +407,7 @@ function renderSheetTab() {
   $('sentence-copies').value = settings.sentenceCopies;
   renderMissing();
   renderNoSentence();
+  renderNoPartOfSpeech();
 
   const summary = $('sheet-summary');
   const problem = sheetProblem();
@@ -454,6 +481,21 @@ function renderNoSentence() {
       'below asks an AI for sentences for them.'));
 }
 
+// Grid and practice sheets: say which printed words have no part of speech (they still print).
+function renderNoPartOfSpeech() {
+  const box = $('no-part-of-speech');
+  box.replaceChildren();
+  if (settings.sheetType === 'sentences') return;
+  const repeats = repeatFlags(list.entries);
+  const takes = partOfSpeechFlags(list.entries);
+  const words = list.entries.filter((entry, i) => !repeats[i] && takes[i] && !entry.partOfSpeech).map(entry => entry.word);
+  if (!words.length) return;
+  box.append(
+    el('p', { class: 'notice' }, `No part of speech (${words.length}): ${words.join(', ')}`),
+    el('p', { class: 'hint' }, 'They print without one. \u201cCopy AI prompt: pinyin, part of speech & meaning\u201d ' +
+      'on tab 1 asks an AI for them (set phrases such as 你好 get \u201cnone\u201d); Edit sets one by hand.'));
+}
+
 // Practice sheet: say which words have no pinyin or no meaning (they still print).
 function renderMissing() {
   const box = $('missing');
@@ -483,9 +525,18 @@ function sentenceOptions() {
 // sentence sheet has every different sentence instead (see sentence-sheet.js).
 function sheetItems() {
   if (settings.sheetType === 'sentences') return sentenceItems(list.entries);
-  return printedEntries(list.entries).map(entry => ({
-    word: entry.word, pinyin: pinyinText(entry), meaning: entry.meaning, rows: entry.rows, ...exampleItem(entry),
-  }));
+  const repeats = repeatFlags(list.entries);
+  // Words and the chunks of a sentence print their part of speech; characters and sentences do not.
+  const takes = partOfSpeechFlags(list.entries);
+  const items = [];
+  list.entries.forEach((entry, i) => {
+    if (repeats[i]) return;   // grey repeats are printed only the first time
+    items.push({
+      word: entry.word, pinyin: pinyinText(entry), partOfSpeech: takes[i] ? entry.partOfSpeech || '' : '',
+      meaning: entry.meaning, rows: entry.rows, ...exampleItem(entry),
+    });
+  });
+  return items;
 }
 
 // A new list was read: forget the old PDF, store and draw.
@@ -533,7 +584,7 @@ function useResult(result, second = null) {
     showMessage('No Chinese words found in this text.', 'problem');
     return;
   }
-  // A reply to "Copy AI prompt: pinyin & meaning" or "… example sentences" (lines without page
+  // A reply to "Copy AI prompt: pinyin, part of speech & meaning" or "… example sentences" (lines without page
   // numbers): every pasted line with pinyin, a meaning or an example sentence is a word already
   // in the list, so it fills in what is missing instead of replacing the list. An answer with
   // page numbers is always a new list.
@@ -564,8 +615,8 @@ function useResult(result, second = null) {
       if (longNote) {
         showMessage(`Nothing was added.${longNote}`, 'problem');
       } else {
-        showMessage('Nothing to fill in: these words are already in your list with their pinyin, meaning and ' +
-          'example sentences. (To read this text as a new list instead, press “Clear list” first.)', 'ok');
+        showMessage('Nothing to fill in: these words are already in your list with their pinyin, part of speech, ' +
+          'meaning and example sentences. (To read this text as a new list instead, press “Clear list” first.)', 'ok');
       }
       return;
     }
@@ -573,7 +624,7 @@ function useResult(result, second = null) {
     list.notices = list.notices.filter(notice => !notice.startsWith('Split '));
     editing = -1;
     const done = [];
-    if (filled.filled) done.push(`Filled in the pinyin and meaning of ${filled.filled} word(s) in your list.`);
+    if (filled.filled) done.push(`Filled in the pinyin, part of speech or meaning of ${filled.filled} word(s) in your list.`);
     if (filled.examples) done.push(`Added ${filled.sentences} example sentence(s) to ${filled.examples} word(s) in your list.`);
     if (filled.completed) done.push(`Added the missing pinyin or English to ${filled.completed} example sentence(s).`);
     showMessage(`${done.join(' ')}${longNote} (To start a new list instead, press “Clear list” first.)`, 'ok');
@@ -650,8 +701,9 @@ function copyPrompt(text) {
     () => showMessage('AI prompt copied. Paste it into ChatGPT, Gemini or Claude with your worksheet.', 'ok'));
 }
 
-// The prompt that asks an AI for the pinyin and meaning of the words that need them
-// (split characters, words without pinyin or meaning), with those words added at the end.
+// The prompt that asks an AI for the pinyin, part of speech and meaning of the words that need
+// them (split characters, words without pinyin, part of speech or meaning), with those words
+// added at the end.
 function copyPinyinPrompt() {
   if (!pinyinPromptText) {
     listMessage('The prompt is not loaded yet. Try again in a moment.', 'problem');
@@ -659,11 +711,11 @@ function copyPinyinPrompt() {
   }
   const text = pinyinPrompt(pinyinPromptText, list.entries);
   if (!text) {
-    listMessage('Every word already has its own pinyin and meaning.', 'ok');
+    listMessage('Every word already has its own pinyin, part of speech and meaning.', 'ok');
     return;
   }
   copyText(text, () => listMessage(
-    'Prompt copied, with the words that need pinyin or a meaning. Paste it into an AI chat, then paste ' +
+    'Prompt copied, with the words that need pinyin, a part of speech or a meaning. Paste it into an AI chat, then paste ' +
     'the AI\u2019s reply into the box at the top and press \u201cRead text\u201d: it fills in your list.', 'ok'));
 }
 
@@ -745,6 +797,9 @@ function onListClick(event) {
         pinyin: [first.pinyin, next.pinyin].filter(Boolean).join(' '),
         said: '',
         meaning: [first.meaning, next.meaning].filter(Boolean).join('; '),
+        // The joined word is a new word: neither part of speech is about it.
+        partOfSpeech: '',
+        otherPartOfSpeech: '',
         unsure: first.unsure || next.unsure,
         splitFrom: '',
         // Neither word's sentences are about the joined word.
@@ -808,7 +863,7 @@ function splitAll() {
 
 function addSplitNotice({ split }) {
   const text = `Split ${split} word(s): their characters are listed under them. Pinyin taken from a word ` +
-    'needs checking and meanings may be empty: \u201cCopy AI prompt: pinyin & meaning\u201d fills them in.';
+    'needs checking and meanings may be empty: \u201cCopy AI prompt: pinyin, part of speech & meaning\u201d fills them in.';
   list.notices = [...list.notices.filter(notice => !notice.startsWith('Split ')), text];
 }
 
@@ -848,15 +903,28 @@ function onEditSubmit(event) {
   // A changed word no longer matches its lines under it: they go (Split makes new ones).
   if (word !== list.entries[index].word) list.entries = unsplit(list.entries, index);
   const { pinyin, said } = splitArrow(form.elements.pinyin.value.trim());
+  // The part of speech chosen in the lists (sentences and the characters under a word have no
+  // lists). "None" leaves no room for a second one.
+  const chosen = [];
+  for (let k = 0; k < MOST_PARTS_OF_SPEECH; k++) {
+    const select = form.elements[`partOfSpeech${k}`];
+    if (select && select.value && !chosen.includes(select.value)) chosen.push(select.value);
+  }
+  const partOfSpeech = chosen[0] === NO_PART_OF_SPEECH ? NO_PART_OF_SPEECH
+    : chosen.filter(value => value !== NO_PART_OF_SPEECH).join('/');
   Object.assign(list.entries[index], {
     word,
     pinyin,
     said,
+    partOfSpeech,
+    otherPartOfSpeech: '',   // the owner has chosen
     meaning: form.elements.meaning.value.trim(),
     unsure: false,
     splitFrom: '',   // the owner has checked the pinyin
     examples,
   });
+  // A word turned into a sentence (punctuation added) has no part of speech.
+  if (!partOfSpeechFlags(list.entries)[index]) list.entries[index].partOfSpeech = '';
   editing = -1;
   listChanged();
 }
@@ -869,7 +937,7 @@ function addWord(event) {
     return;
   }
   list.entries.push({
-    word, pinyin: '', said: '', meaning: '', page: null, unsure: false, compare: null, other: '', depth: 0,
+    word, pinyin: '', said: '', partOfSpeech: '', meaning: '', page: null, unsure: false, compare: null, other: '', depth: 0,
     splitFrom: '', again: false, rows: settings.defaultRows,
   });
   $('add-word').value = '';
@@ -1114,8 +1182,17 @@ function wireUp() {
   $('save-pdf').addEventListener('click', savePdf);
 }
 
+// Tab 1: the 16 parts of speech: the Chinese term with its pinyin under it, the English and
+// the abbreviation (a key to the labels).
+function renderPartOfSpeechKey() {
+  $('pos-table').replaceChildren(...PARTS_OF_SPEECH.map(pos => el('tr', {},
+    el('td', {}, el('span', { class: 'term', lang: 'zh' }, pos.zh), el('span', { class: 'pinyin' }, pos.pinyin)),
+    el('td', {}, pos.en), el('td', {}, pos.abbr))));
+}
+
 async function start() {
   wireUp();
+  renderPartOfSpeechKey();
   render();
   try {
     await loadData();

@@ -6,7 +6,9 @@ every word the sheet shows the whole word in **KaiTi** (handwriting style), the 
 that word. It runs in Chrome or Edge on Windows and in Safari on iPhone, and builds the PDF inside
 the browser. A third sheet, the **sentence sheet**, prints the list's sentences (each word's
 example sentence, and sentences read from a worksheet) to copy each one by hand as a unit, with
-the phrase it was written for above it in KaiTi.
+the phrase it was written for above it in KaiTi. Each word's **part of speech** (词性) is shown
+and printed with it, as the Chinese term, its pinyin and the English abbreviation (`名词 míngcí
+n.`), so the owner learns the Chinese grammar terms (see "Parts of speech").
 
 The owner is an HSK 1 beginner who cannot yet judge whether a character is correct, so the app
 must make checking possible by **shape**, not by knowledge of Chinese.
@@ -132,6 +134,7 @@ the reply back into the app. **The app itself never calls an AI, an API or anoth
     the same 黑体 style; it is what Android phones show.
 - The original full fonts stay in `fonts/source/` for re-making the subsets. They are not cached
   by the service worker.
+- Both subsets have the characters of the 16 part-of-speech terms (名词 … 后缀); a test checks.
 - Both subsets also have the sentence punctuation `。，、！？：；“”‘’《》…—` (one box each); the
   print font also has `→` (the pinyin as said: `nǐ → ní`). A test checks both.
 - **On screen:** both subset files are loaded with CSS `@font-face` and used for the previews on
@@ -193,19 +196,23 @@ column, big touch targets) and on a PC.
   right (`transform[4]`). Join items in a line directly, with a space where the gap between them
   is wider than 0.3 × the font size. Set `cMapUrl` to the vendored `cmaps/` folder and
   `cMapPacked: true`.
-- **Lesson format** (also the format of saved lists). Pinyin and meaning are optional columns:
+- **Lesson format** (also the format of saved lists). Pinyin, part of speech and meaning are
+  optional columns:
   ```
   # Bài 5
-  女朋友 | nǚ péngyou | girlfriend
+  女朋友 | nǚ péngyou | n. | girlfriend
   = 我有一个女朋友。 | Wó yǒu yí ge nǚ péngyou. | I have a girlfriend.
   > 友 | yǒu → you | friend
-  哪 | nǎ | which
+  哪 | nǎ | pron. | which
   你好！ | Ní hǎo! | Hello!
-  国
+  国 | guó | n.
+  好
   ```
   In a line with `|`, the first column is the word (all its Chinese characters joined, and a
   sentence's punctuation, see the reply reader), the second the pinyin (`yǒu → you`: the
-  dictionary pinyin, then the pinyin as said in the word above), the third the meaning. A line
+  dictionary pinyin, then the pinyin as said in the word above), then the part of speech when
+  there is one (see "Parts of speech": a list saved before it existed reads as before), then the
+  meaning. A line
   starting with `> ` is a **part** of the line above it (a character of a word, a chunk of a
   sentence); `>> ` is a part of a part. A line starting with `= ` is the **example sentence** of
   the line right above it (see "Example sentences").
@@ -219,10 +226,12 @@ column, big touch targets) and on a PC.
   - `prompts/worksheet.txt` (**Copy AI prompt: words + characters**): every vocabulary word; under
     every word of two or more characters one `> ` line per character: its reading in the word
     with its full dictionary tone, ` → ` and the tone as said when it changes (TONE CHANGES a–i:
-    3rd + 3rd, 不, 一, neutral tones, 儿 → r), and the character's own meaning.
+    3rd + 3rd, 不, 一, neutral tones, 儿 → r), and the character's own meaning. Every word line
+    has its part of speech (one of the 16 abbreviations, `-` for a set phrase or greeting); a
+    printed label on the page is checked, not copied blindly. Character lines have none.
   - `prompts/sentences.txt` (**Copy AI prompt: sentences**): every sentence with its Chinese
     punctuation, its pinyin as said, an English translation, and under it its lexical chunks:
-    `> chunk | dictionary pinyin (→ as said) | meaning`.
+    `> chunk | dictionary pinyin (→ as said) | part of speech | meaning`.
   - `prompts/pinyin-meaning.txt`: see "Split and the pinyin prompt".
   - `prompts/examples.txt`: see "Example sentences" (the app fills in its numbers).
   - `PROMPT_EXAMPLES` in `extract.js` (and `PINYIN_PROMPT_EXAMPLE`, `EXAMPLE_PROMPT_EXAMPLE` in
@@ -230,15 +239,17 @@ column, big touch targets) and on a PC.
 - **Reply format:**
   ```
   # Bài 9
-  1 | 你好 | nǐ hǎo | hello
+  1 | 你好 | nǐ hǎo | - | hello
   > 你 | nǐ → ní | you
   > 好 | hǎo | good
   2 | 我买一本书。 | Wó mǎi yì běn shū. | I buy a book.
-  > 我 | wǒ → wó | I
+  > 我 | wǒ → wó | pron. | I
   # total: 2
   ```
-  - A `#` line for each lesson name. A word or sentence line: `page | text | pinyin | meaning`.
-    A `> ` line is a part of the line above it. A line ends with ` ?` when the AI is unsure.
+  - A `#` line for each lesson name. A word line: `page | word | pinyin | part of speech |
+    meaning`; a sentence line: `page | sentence | pinyin | English`. A `> ` line is a part of
+    the line above it; it has a part of speech only under a sentence (a chunk), not under a word
+    (a character). A line ends with ` ?` when the AI is unsure.
   - `# total: N` counts the word and sentence lines, not the `> ` lines.
   - `# continue from page N`: the answer is not finished. The app does not load it and says: type
     "continue" in the AI chat, paste the next part under this one, read again. Parts pasted
@@ -277,7 +288,65 @@ column, big touch targets) and on a PC.
   only for the check above.
 - **Two replies:** align the two lists word by word (`> ` lines go with their word) with a plain
   longest-common-subsequence table. Mark every word where the two AIs disagree or that only one
-  of them has.
+  of them has. When both have a word but give it different parts of speech, the first reply's
+  stays and the second one's is shown as a warning (`otherPartOfSpeech`).
+
+### Parts of speech (词性, the owner's decision)
+
+- The 16 parts of speech of Chinese grammar (`PARTS_OF_SPEECH` in `js/parts-of-speech.js`):
+
+  | Abbr. | Chinese | Pinyin | English |
+  |---|---|---|---|
+  | n. | 名词 | míngcí | noun (names, places and time words too) |
+  | v. | 动词 | dòngcí | verb |
+  | adj. | 形容词 | xíngróngcí | adjective |
+  | pron. | 代词 | dàicí | pronoun |
+  | adv. | 副词 | fùcí | adverb |
+  | prep. | 介词 | jiècí | preposition |
+  | conj. | 连词 | liáncí | conjunction |
+  | part. | 助词 | zhùcí | particle |
+  | num. | 数词 | shùcí | numeral |
+  | m. | 量词 | liàngcí | measure word |
+  | num.-m. | 数量词 | shùliàngcí | numeral-measure word |
+  | int. | 叹词 | tàncí | interjection |
+  | onom. | 拟声词 | nǐshēngcí | onomatopoeia |
+  | mod. | 能愿动词 | néngyuàn dòngcí | modal verb |
+  | pref. | 前缀 | qiánzhuì | prefix |
+  | suf. | 后缀 | hòuzhuì | suffix |
+
+- **The AI decides** a word's part of speech (the prompts ask for it); the app never guesses. It
+  only reads, shows, keeps and prints it.
+- An entry keeps it in `partOfSpeech` as abbreviations: `"n."`, or two joined by `/` when the
+  meaning covers two uses (`"adj./prep."`, at most `MOST_PARTS_OF_SPEECH` = 2); `"-"` when it
+  has none (a set phrase or greeting: 你好, 不客气); `""` when not known yet.
+- **Who has one** (`partOfSpeechFlags`): a word (depth 0, not a sentence) and a chunk of a
+  sentence (a part whose parent is a sentence). Not a sentence, and not the characters under a
+  word (the owner's decision). Reading a reply clears it where it does not belong.
+- **Reading** (`readPartOfSpeech`): the column right after the pinyin is the part of speech when
+  another column follows it, or when it is exactly how the app writes one (`国 | guó | n.`, a
+  saved word without a meaning). Otherwise it is the meaning, as before, so lists and replies
+  without the column read as before. It accepts the abbreviations, the English names, the
+  Chinese terms and their one-character forms (名, 动), other common forms (`mw`, `aux. v.`,
+  `助动词`, `语气词`), the app's own label (`名词 míngcí n.`), several in one column (`v./prep.`,
+  `动词、介词`) and the full Vietnamese names (danh từ, động từ …). Vietnamese short forms (dt,
+  đt) are not read: different sheets use them for different things. `-`, `none`, `phrase`,
+  `短语` … mean none. Anything else (`teacher`) is not a part of speech.
+- **Label** (`partOfSpeechLabel`): `名词 míngcí n.`; two: `形容词 xíngróngcí adj. / 介词 jiècí
+  prep.`; nothing for `-` or `""`. The same label on the check screen and on every sheet.
+- **Check screen:** the label after the pinyin (print font). **Edit** has two lists on a word or
+  a chunk ("Part of speech": not known yet, none, or one of the 16; "Second part of speech"),
+  none on a sentence or a character. Tab 1 has the key "Parts of speech · 词性 cíxìng" (a
+  folded table: the term with its pinyin under it, the English, the abbreviation). Tab 2 lists
+  the printed words that have none yet, for the grid and practice sheets ("No part of speech
+  (2): 国, 好"); they print without one.
+- **Printed:** on large boxes in the label line (`女朋友   nǚ péngyou   名词 míngcí n.   -
+  girlfriend`); on small boxes in grey in the print row (see "Small boxes"); on the practice
+  sheet's side B before the meaning; on the sentence sheet after a word phrase's pinyin
+  (chunks stay KaiTi only).
+- **Filling in:** "Copy AI prompt: pinyin, part of speech & meaning" lists the words and chunks
+  that have none yet (`-` counts as known, so a set phrase is not asked about again); its reply
+  fills in a missing one and never overwrites one. Merge ↓ clears it (a new word), Split gives
+  the characters none, Save list keeps it (also `-`).
 
 ### Check screen (the beginner's safety net)
 
@@ -285,16 +354,16 @@ There is one row per word, sentence or part. Parts (`> ` lines: the characters o
 chunks of a sentence) are indented under their word, with a line on the left. Each row shows:
 
 - a large KaiTi preview and the print form
-- pinyin (with ` → ` and the pinyin as said, when known) and meaning
+- pinyin (with ` → ` and the pinyin as said, when known), part of speech and meaning
 - the page number (words from an AI reply)
 - warnings and errors
 - the rows control (see Part 2)
 - the example sentence, if any, with the word underlined (see "Example sentences")
-- buttons: **Edit** (word, pinyin `nǐ → ní`, meaning, example sentence with its pinyin and
-  English; a changed word loses its parts),
+- buttons: **Edit** (word, pinyin `nǐ → ní`, part of speech, meaning, example sentence with its
+  pinyin and English; a changed word loses its parts),
   **Split** / **Unsplit**, **Delete** (with its parts); on words and sentences also **↑ ↓**
   (they move with their parts) and **Merge ↓** (two words without parts: words joined; pinyin
-  joined with a space; meanings joined with "; "; example sentences cleared)
+  joined with a space; meanings joined with "; "; part of speech and example sentences cleared)
 
 **Repeats:** a word is printed only the first time it appears in the list (as a word, a part or
 a character): 十 in 二十, 三十, 四十… is printed once. Later copies stay in the list, grey, with
@@ -307,7 +376,8 @@ Below the list, the owner can add a word by typing or pasting it.
 **Warnings (orange: check this word):**
 
 - The AI marked the line with `?`.
-- The two AI replies disagree, or only one of them has the word.
+- The two AI replies disagree, or only one of them has the word, or the second reply gives
+  another part of speech.
 - The pinyin does not fit the word (see "Pinyin check").
 - A character is not in `data/common3500.txt`. This catches rare misreads.
 - A part made by Split: "Pinyin taken from 女朋友: check it on its own (tones can change inside a
@@ -359,27 +429,30 @@ repeated words were removed; how many repeats are grey.
   - Checked against all 9,390 multi-character words of the HSK 3.1 list: none failed; one wrong
     cut (感恩 "gǎnēn", which lacks its apostrophe in that list: gǎ + nēn). The split warning
     covers such cases.
-- **Copy AI prompt: pinyin & meaning** (under the list) copies `prompts/pinyin-meaning.txt`
-  plus the words that need help (no pinyin, no meaning, or pinyin from Split), one per line. A
-  word whose parts need help is listed with all its parts as `> ` lines. The prompt asks for each
-  item's dictionary pinyin and a 1–5 word meaning; for a `> ` line, the reading the character
-  has in the item above with its full tone, ` → ` and the tone as said, and the character's own
-  meaning; the reply is in the lesson format. Its format example is 山 and 水果 (`> 水`, `> 果`),
+- **Copy AI prompt: pinyin, part of speech & meaning** (under the list) copies
+  `prompts/pinyin-meaning.txt` plus the words that need help (no pinyin, no meaning, no part of
+  speech where it can have one, or pinyin from Split), one per line. A word whose parts need
+  help is listed with all its parts as `> ` lines. The prompt asks for each item's dictionary
+  pinyin, its part of speech (also for a chunk of a sentence, not for a character of a word;
+  `-` for a set phrase or a sentence) and a 1–5 word meaning; for a `> ` line, the reading the
+  character has in the item above with its full tone, ` → ` and the tone as said, and the
+  character's own meaning; the reply is in the lesson format. Its format example is 山 and 水果
+  (both `n.`; `> 水`, `> 果`),
   not in the samples; when the list does not contain them, a reply with only those lines "only
   repeats the example".
 - **Filling in:** with no second reply, when the pasted text has no page numbers and every
-  useful pasted line (a word with pinyin or a meaning, other than the example) is already in
+  useful pasted line (a word with pinyin, a part of speech or a meaning, other than the example) is already in
   the current list (as a word or a part), Read text fills in instead of replacing the list. The
   `> ` lines under a pasted word fill in that word's parts place by place (the same character at
   the same place); then every entry is filled from a pasted line with its word. It fills only
-  what is missing: an empty pinyin or meaning, and pinyin from Split (then `splitFrom` is
-  cleared). The AI's ` ?` comes with what it filled in. Pinyin and meanings the list already has
-  are never overwritten; order, rows and flags stay. The example's words count only when the
+  what is missing: an empty pinyin, part of speech (where the entry can have one) or meaning,
+  and pinyin from Split (then `splitFrom` is cleared). The AI's ` ?` comes with what it filled
+  in. Pinyin, parts of speech and meanings the list already has are never overwritten; order, rows and flags stay. The example's words count only when the
   list has them (水果 is a real HSK 1 word). It says how many words got something new, or that
   there was nothing to fill in (with the hint to press "Clear list" first). A text with page
   numbers (an answer to a worksheet prompt) is always a new list.
-- Saved lists (`.txt`) keep the parts (`> ` lines), the arrows and the example sentences (`= `
-  lines), not `splitFrom`, `again` or the ` ?` flags.
+- Saved lists (`.txt`) keep the parts (`> ` lines), the arrows, the parts of speech and the
+  example sentences (`= ` lines), not `splitFrom`, `again` or the ` ?` flags.
 
 ### Example sentences (to learn each word in context)
 
@@ -478,8 +551,8 @@ repeated words were removed; how many repeats are grey.
   sentence is printed on the **sentence sheet** (see "Sentence sheet"). When another sheet is
   chosen and some words have a sentence, tab 2 says where they are printed.
 
-**Save list** downloads `<name>.txt` in the lesson format, with the pinyin and meaning columns
-when known (on iPhone: through the Share sheet, e.g. Save to Files). **Open list** is the normal
+**Save list** downloads `<name>.txt` in the lesson format, with the pinyin, part-of-speech and
+meaning columns when known (on iPhone: through the Share sheet, e.g. Save to Files). **Open list** is the normal
 Open file. The current list is also kept in localStorage (`chinese-handwriting-practice-1.current`) so closing the app
 loses nothing, but saved lists are files, because browser storage can be wiped.
 
@@ -546,7 +619,15 @@ Keep everything from `reference/make_grid.py` unless it is listed as changed her
   - right: `page/total`
   - Check the text width with `widthOfTextAtSize` and shrink the font if it would touch the page
     number.
-- **No pinyin or meanings** on the small-box sheet.
+- **No pinyin or meanings** on the small-box sheet. The **part of speech** is its only label
+  (the owner's decision): `名词 míngcí n.` in grey `#666666`, print font 9 pt, in the print row
+  (row 2; for a word that carries on, its last print row), in the boxes right after the word,
+  1.5 mm in from their left edge (`smallPartOfSpeech`). Those boxes are a plain strip: no dashed
+  crosses and no vertical cell lines inside it. It takes as many boxes as the label needs (its
+  width estimated without the font: 1 em per Chinese character, 0.6 em otherwise, always a
+  little more than the real width); with fewer boxes left after the word it takes them all and
+  draw.js shrinks the text, and when even 6 pt would not fit (a word that fills the row) there
+  is no label.
 
 ### Large boxes (15 mm): the layout of `samples/Chinese character practice.pdf`
 
@@ -568,7 +649,8 @@ Measured from the sample (y = distance from the page top):
 - Cell lines `#666666`, 0.8 pt. Dashed centre cross `#b0b0b0`, 0.5 pt, dash 2–2, in every
   cell. Characters 0.8 × 15 mm = 34 pt.
 - **Label line** above each block, print font, 12 pt, black, starting at x = 15 mm:
-  `word   pinyin   - meaning` (three spaces between parts). Leave out a part that is unknown:
+  `word   pinyin   part of speech   - meaning` (three spaces between parts:
+  `女朋友   nǚ péngyou   名词 míngcí n.   - girlfriend`). Leave out a part that is unknown:
   `国   guó`, `国   - country`, or just `国`. A sentence's label leaves out the sentence (it is
   in the boxes under it): `Ní hǎo!   - Hello!`. Shrink the font if the label is wider than the
   grid.
@@ -600,7 +682,7 @@ Measured from the sample (y = distance from the page top):
 
 Three parts; each part starts on a new page. One row per word: number, the word's boxes (one
 14 mm box per character, outline and dashed cross `#000d33`, 0.8 pt / 0.4 pt dash 2–2), then
-"side B": pinyin and `- meaning`.
+"side B": pinyin, then the part of speech and `- meaning` (`名词 míngcí n.   - girlfriend`).
 
 - **Part 1: Model list (Side A: Side B)**: the word in KaiTi in the boxes, pinyin, meaning. It is
   also the answer key.
@@ -662,8 +744,9 @@ Qǐngwèn, nín shì Zhōngguó rén ma?   - Excuse me, are you Chinese?
   chunks, the `> ` lines under it). A sentence that comes again keeps its first place and gets
   the phrases it does not have yet (each once) and any pinyin or English it lacks. The sentences
   of grey repeats are printed too: the sheet is about sentences.
-- **Label:** each phrase in KaiTi, then its pinyin (with the arrow `nǐ → ní` when known) and
-  `- meaning` in the print font (unknown parts left out); several phrases are joined by ` · `.
+- **Label:** each phrase in KaiTi, then its pinyin (with the arrow `nǐ → ní` when known), its
+  part of speech and `- meaning` in the print font (unknown parts left out); several phrases are
+  joined by ` · `.
   A sentence's chunks are shown in KaiTi only: with their pinyin and meanings, a sentence of
   nine chunks got a label of 4 pt (the sentence's own pinyin and English are under the grid). A
   chunk that is also the word the sentence was written for keeps its place and gets that word's
@@ -735,6 +818,8 @@ sentences per phrase (`exampleCount`, 1) and their length (`exampleLines`, 1 lin
   APIs, so Node can test it.
 - `js/sentence-sheet.js`: the sentence sheet: which sentences, their phrases and underlines, and
   the layout. No browser APIs, so Node can test it.
+- `js/parts-of-speech.js`: the 16 parts of speech, reading one from a column, and the label
+  (`名词 míngcí n.`). No browser APIs.
 - `js/pinyin.js`: the syllable table and `splitPinyin`. `js/listedit.js`: Split, Split all,
   removing repeats, filling in from a pasted reply, the pinyin prompt. No browser APIs.
 - `js/draw.js`: turns a layout into PDF bytes with pdf-lib. Runs in the worker and in Node.
@@ -762,7 +847,8 @@ sentences per phrase (`exampleCount`, 1) and their length (`exampleLines`, 1 lin
   `make_precache.py` (offline file list + version in `sw.js`), `make_icons.py` (app icons with
   Pillow), `check_pdf.py` (fonts, text, page count, pixel comparison with PyMuPDF),
   `requirements-dev.txt`.
-- `tests/`: `node --test tests/` for `extract.js`, `layout.js`, `draw.js`; `tests/browser/` for
+- `tests/`: `node --test tests/` for `extract.js`, `layout.js`, `draw.js` (and the other modules;
+  `parts-of-speech.test.js` covers the part of speech in every module); `tests/browser/` for
   Playwright. `tests/fixtures/sample_key.txt` is the answer key for the worksheet samples, made
   by reading the pages by eye. Tests that need `samples/` skip when it is missing.
   - Browser tests serve the app at `http://localhost:<port>/CHINESE-HANDWRITING-PRACTICE-1/` (`tests/browser/server.js`),
@@ -797,6 +883,8 @@ MOST_EXAMPLES                 // 3: the most example sentences an entry keeps
 examplesOf(entry)             // -> its example sentences ([] when none)
 addExample(entry, sentence, most) // -> 'new' | 'more' (missing pinyin/English filled in) | ''
 countSyllables(pinyin)        // -> number (the pinyin check)
+partOfSpeechFlags(entries)    // -> true for every entry that can have a part of speech (a word, a
+                              //    chunk of a sentence)
 toLessonText(name, entries)   // -> the text of a saved list (lesson format)
 safeFileName(name)            // -> name with characters Windows forbids replaced by "_"
 
@@ -816,6 +904,9 @@ Entry = {
   depth,    // 0 = word or sentence; 1 = a part ("> " line) of the entry above; 2 = part of a part
   pinyin,   // "" when unknown (for a part: its reading in the word, with its dictionary tone)
   said,     // the pinyin as said in the word above when the tone changes ("nǐ → ní": "ní"), else ""
+  partOfSpeech, // "n.", "adj./prep." (at most 2), "-" = none (a set phrase), "" = not known; only
+            // on words and chunks of a sentence (partOfSpeechFlags)
+  otherPartOfSpeech, // optional, after compareReplies: the second reply's, when it differs
   meaning,  // "" when unknown
   page,     // page number from an AI reply, or null
   unsure,   // true when the AI ended the line with " ?"
@@ -827,16 +918,28 @@ Entry = {
             // 30 boxes), pinyin (as said), meaning (English), unsure (the line ended with " ?") }]
 }
 
+// js/parts-of-speech.js: no browser APIs
+PARTS_OF_SPEECH               // [{ abbr: "n.", zh: "名词", pinyin: "míngcí", en: "noun" }, …] (16)
+MOST_PARTS_OF_SPEECH, NO_PART_OF_SPEECH // 2, "-"
+readPartOfSpeech(text)        // -> "n." / "v./prep." / "-" (none) / "" (empty), or null (not one)
+isPartOfSpeechAbbreviation(text) // -> true for exactly how the app writes one ("n.", "adj./prep.", "-")
+partsOfSpeechOf(value)        // -> the table rows of "adj./prep."
+partOfSpeechLabel(value)      // -> "名词 míngcí n." ('' for "-" and "")
+partOfSpeechAndMeaning(value, meaning) // -> "名词 míngcí n.   - girlfriend" (unknown parts left out)
+
 // js/readers.js: browser only
 readFile(file)        // -> { text, name } (name = file name without extension) or { picture: true }
 docxText(arrayBuffer) // -> text, one line per paragraph
 pdfText(arrayBuffer)  // -> text, one line per text line, pages in order
 
 // js/layout.js: no browser APIs
-layoutSheet(items, boxSize) // items = [{ word, pinyin, meaning, rows, example?, examplePinyin?,
-                            // exampleMeaning? }] where rows is a number or "Page"; boxSize =
-                            // "small" | "large" (only large prints the example, and only a short
-                            // one of up to 12 boxes). A long word wraps.
+layoutSheet(items, boxSize) // items = [{ word, pinyin, partOfSpeech?, meaning, rows, example?,
+                            // examplePinyin?, exampleMeaning? }] where rows is a number or "Page";
+                            // boxSize = "small" | "large" (only large prints the example, and only
+                            // a short one of up to 12 boxes). A long word wraps.
+labelText(item)             // -> the large-box label: "女朋友   nǚ péngyou   名词 míngcí n.   - girlfriend"
+smallPartOfSpeech(item)     // -> where the grey label goes on small boxes ({ row, start, end, text }) or null
+estimateEm(text)            // -> a text's width in ems, guessed a little wide without the font
 exampleText(item), exampleUnderline(item) // the example line; where its word is ({ start, end } or null)
 modelLines(word, boxSize), tooLongForPage(word, boxSize, extra), emptyRows(rows, boxSize, lines, extra)
 exampleRows(item, boxSize)  // -> rows of the example sentence in the boxes (large boxes and a short
@@ -1000,6 +1103,15 @@ Test each of these and report the results in the assessment:
    (the length table above); the check screen numbers the sentences, Edit has three; every
    sentence is its own block on the sentence sheet, and only the first short one is printed under
    its word on the large-box sheet.
+16. Parts of speech: the three prompts ask for one (words; chunks of a sentence; not characters
+   of a word, not sentences) as one of the 16 abbreviations or `-`; the reader takes the column
+   between the pinyin and the meaning in every form above, and reads old lists and replies
+   without it as before; characters and sentences keep none; saved and read back (`-` too); two
+   replies that differ are marked; the pinyin prompt asks for a missing one and its reply fills
+   it in without overwriting; Edit sets one or two, or none; the check screen, the key on tab 1
+   and the list on tab 2; printed as `名词 míngcí n.` on every sheet: large-box label, small-box
+   grey strip after the word in the print row (no crosses or lines inside it; left out when
+   there is no room), practice side B, sentence-sheet label; nothing printed for `-`.
 
 ## Out of scope for v1
 
@@ -1010,6 +1122,7 @@ Test each of these and report the results in the assessment:
 - a character bank and a "New only" filter
 - checking an example sentence's HSK level against a word list (it needs a new data file)
 - stroke-order animation
+- checking a part of speech against a dictionary (the AI decides it)
 - faint trace copies in the empty boxes
 - reading the PC's installed Microsoft YaHei (Local Font Access works only in Chrome/Edge on a PC)
 - a native iPhone or Windows app

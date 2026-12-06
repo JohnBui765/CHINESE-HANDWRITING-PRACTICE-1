@@ -16,8 +16,12 @@
 //   continueFrom,   // N when the reply ends with "# continue from page N" (not finished), else null
 //   nothing,        // the reason on a "# nothing to copy: ..." line, else ''
 // }
-// Entry = { word, pinyin, said, meaning, page, unsure, compare, other, depth }
+// Entry = { word, pinyin, said, partOfSpeech, meaning, page, unsure, compare, other, depth }
 //   word:  Chinese characters; a sentence also keeps its punctuation ("你好！"), one box each.
+//   partOfSpeech: "n.", or two joined by "/" ("adj./prep."), from the column between the pinyin
+//          and the meaning (see parts-of-speech.js); "-" when it has none (a set phrase), ""
+//          when not known. Only words and the chunks of a sentence have one (partOfSpeechFlags).
+//   otherPartOfSpeech: after compareReplies, when the second reply gives another one.
 //   depth: 0 = a word or sentence; 1 = a part of the entry above it, from a "> " line (a
 //          character of a word, or a chunk of a sentence); 2 = a part of a part (">> ").
 //   said:  the pinyin as said inside the entry above, when its tone changes there
@@ -26,6 +30,8 @@
 //   examples: [{ text, pinyin, meaning, unsure }]: the sentence (box text), its pinyin as said,
 //   its English, and unsure = the AI ended that line with " ?". Missing when there is none
 //   (use examplesOf(entry), which gives [] then).
+
+import { readPartOfSpeech, isPartOfSpeechAbbreviation } from './parts-of-speech.js';
 
 // The format examples of prompts/worksheet.txt (words) and prompts/sentences.txt.
 // If the owner changes an example in a prompt, change it here too
@@ -207,7 +213,8 @@ export function readReply(text, fallbackName) {
 // Lines up two replies with a longest-common-subsequence table, word by word (the "> " parts
 // go with their word). Returns entries in A's order, with words that only B has inserted where
 // they line up. compare = "same" (both have it), "differs" (the AIs read different words at
-// this place; "other" is B's word), "onlyA" or "onlyB".
+// this place; "other" is B's word), "onlyA" or "onlyB". A word both have, with a different part
+// of speech in each, gets B's in otherPartOfSpeech.
 export function compareReplies(entriesA, entriesB) {
   const a = groupsOf(entriesA || []);
   const b = groupsOf(entriesB || []);
@@ -238,7 +245,9 @@ export function compareReplies(entriesA, entriesB) {
       flushGap(result, gapA, gapB);
       gapA = [];
       gapB = [];
-      pushGroup(result, a[i], 'same', '');
+      const mine = a[i].head.partOfSpeech || '';
+      const theirs = b[j].head.partOfSpeech || '';
+      pushGroup(result, a[i], 'same', '', mine && theirs && mine !== theirs ? { otherPartOfSpeech: theirs } : {});
       i++;
       j++;
     } else if (j >= b.length || (i < a.length && table[i + 1][j] >= table[i][j + 1])) {
@@ -261,6 +270,22 @@ export function groupsOf(entries) {
     else groups[groups.length - 1].parts.push(entry);
   }
   return groups;
+}
+
+// For every entry: true when it can have a part of speech. A word (depth 0) can, and so can
+// the "> " lines right under a sentence (its chunks: words and set phrases). A sentence cannot,
+// and neither can the characters listed under a word or a chunk (朋 in 朋友 is not a word on
+// its own).
+export function partOfSpeechFlags(entries) {
+  const path = [];   // path[d]: the last entry at depth d
+  return (entries || []).map(entry => {
+    const depth = entry.depth || 0;
+    const parent = depth > 0 ? path[depth - 1] : null;
+    path.length = depth;
+    path[depth] = entry;
+    if (isSentence(entry.word)) return false;
+    return depth === 0 || Boolean(parent && isSentence(parent.word));
+  });
 }
 
 // Counts pinyin syllables: one syllable for every group of vowels next to each other.
@@ -307,7 +332,7 @@ export function splitArrow(text) {
 
 // The text of a saved list, in the lesson format. Parts are "> " lines under their word:
 //   # name
-//   女朋友 | nǚ péngyou | girlfriend
+//   女朋友 | nǚ péngyou | n. | girlfriend
 //   > 友 | yǒu → you | friend
 //   国
 export function toLessonText(name, entries) {
@@ -317,9 +342,12 @@ export function toLessonText(name, entries) {
     const start = entry.depth > 0 ? '>'.repeat(entry.depth) + ' ' : '';
     const pinyin = cleanColumn(entry.said ? `${entry.pinyin} → ${entry.said}` : entry.pinyin);
     const meaning = cleanColumn(entry.meaning);
+    const partOfSpeech = cleanColumn(entry.partOfSpeech);
     const columns = [entry.word];
     // A sentence keeps its "|", so that reading the list back keeps its punctuation.
-    if (pinyin || meaning || isSentence(entry.word)) columns.push(pinyin);
+    if (pinyin || partOfSpeech || meaning || isSentence(entry.word)) columns.push(pinyin);
+    // The part of speech goes between the pinyin and the meaning: "国 | guó | n. | country".
+    if (partOfSpeech) columns.push(partOfSpeech);
     if (meaning) columns.push(meaning);
     out.push(start + columns.join(' | ').trimEnd());
     // Its example sentences go right under it, one per line: "= sentence | pinyin | English".
@@ -369,7 +397,9 @@ function chineseWords(text) {
 }
 
 function makeEntry(word) {
-  return { word, pinyin: '', said: '', meaning: '', page: null, unsure: false, compare: null, other: '', depth: 0 };
+  return {
+    word, pinyin: '', said: '', partOfSpeech: '', meaning: '', page: null, unsure: false, compare: null, other: '', depth: 0,
+  };
 }
 
 // What reading collects: the names, the total, the entries in order (repeats included), and
@@ -410,6 +440,7 @@ function addPart(state, depth, entry) {
       parent.said = entry.said;
     }
     if (!parent.meaning) parent.meaning = entry.meaning;
+    if (!parent.partOfSpeech) parent.partOfSpeech = entry.partOfSpeech;
     state.path = [...state.path.slice(0, partDepth), parent];
     state.target = parent;
     return;
@@ -518,9 +549,13 @@ function readHashLine(line, state) {
 
 // Reads a line with "|" columns. The word column is the first column that has Chinese
 // characters; its text is joined ("妈 妈" -> "妈妈", see boxText). The next column is the
-// pinyin ("nǐ → ní" gives the pinyin as said too), the one after it the meaning (more columns
-// are added to the meaning). For a reply line, a number in the columns before the word is the
-// page. Returns null when no column has Chinese.
+// pinyin ("nǐ → ní" gives the pinyin as said too), then the part of speech, then the meaning
+// (more columns are added to the meaning). The part-of-speech column is optional: the column
+// after the pinyin is one only when it reads as one (or says there is none: empty, "-",
+// "phrase") and a meaning column comes after it, or when it is the last column and exactly
+// the app's own abbreviation ("国 | guó | n."). So lines without it ("女 | nǚ | woman", and
+// "名词 | míngcí | noun") are read as before. For a reply line, a number in the columns before
+// the word is the page. Returns null when no column has Chinese.
 function readColumns(line, withPage = false) {
   const columns = stripLineDecoration(line).split('|').map(c => c.trim());
   const wordIndex = columns.findIndex(c => CHINESE_CHAR.test(c));
@@ -538,7 +573,15 @@ function readColumns(line, withPage = false) {
   const { pinyin, said } = splitArrow(cleanPinyin(columns[wordIndex + 1]));
   entry.pinyin = pinyin;
   entry.said = said;
-  entry.meaning = cleanMeaning(columns.slice(wordIndex + 2));
+  let rest = columns.slice(wordIndex + 2);
+  if (rest.length >= 2 || (rest.length === 1 && isPartOfSpeechAbbreviation(rest[0]))) {
+    const partOfSpeech = readPartOfSpeech(rest[0]);
+    if (partOfSpeech !== null) {
+      entry.partOfSpeech = partOfSpeech;
+      rest = rest.slice(1);
+    }
+  }
+  entry.meaning = cleanMeaning(rest);
 
   if (withPage) {
     // "3" -> 3, "1. 3" -> 3 (the last number before the word column).
@@ -615,15 +658,22 @@ function makeResult(state, fallbackName, readAsReply) {
       head.said = entry.said;
     }
     if (!head.meaning) head.meaning = entry.meaning;
+    if (!head.partOfSpeech) head.partOfSpeech = entry.partOfSpeech;
     if (head.page === null) head.page = entry.page;
     if (entry.unsure) head.unsure = true;
     // Its example sentences join the first one's (up to three, each once).
     for (const sentence of examplesOf(entry)) addExample(head, sentence);
     if (!first.parts.length) first.parts = group.parts;
   }
+  const entries = kept.flatMap(group => [group.head, ...group.parts]);
+  // Sentences and the characters under a word have no part of speech, even when the AI gave one.
+  const takes = partOfSpeechFlags(entries);
+  entries.forEach((entry, i) => {
+    if (!takes[i]) entry.partOfSpeech = '';
+  });
   return {
     name: listName(state.names, fallbackName),
-    entries: kept.flatMap(group => [group.head, ...group.parts]),
+    entries,
     removed: groups.length - kept.length,
     isReply: readAsReply,
     lines: groups.length,
@@ -669,8 +719,8 @@ function cleanColumn(text) {
 }
 
 // Adds a word and copies of its parts to the result.
-function pushGroup(result, group, compare, other) {
-  result.push({ ...group.head, compare, other });
+function pushGroup(result, group, compare, other, extra = {}) {
+  result.push({ ...group.head, compare, other, ...extra });
   for (const part of group.parts) result.push({ ...part });
 }
 

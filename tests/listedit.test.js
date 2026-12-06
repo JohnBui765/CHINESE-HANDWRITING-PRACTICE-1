@@ -94,11 +94,22 @@ test('Unsplit, Delete and the move buttons keep a word and its parts together', 
 });
 
 test('the pinyin prompt lists what needs help; a word whose parts need help comes with all its parts', () => {
+  const n = { partOfSpeech: 'n.' };
   const list = splitEntries([
-    entry('国', 'guó', 'country'), entry('哪', 'nǎ'), entry('朋友', 'péngyou', 'friend'), entry('她', '', 'she'),
+    entry('国', 'guó', 'country', n), entry('哪', 'nǎ', '', { partOfSpeech: 'pron.' }), entry('朋友', 'péngyou', 'friend', n),
+    entry('她', '', 'she', { partOfSpeech: 'pron.' }),
   ]).entries;
   assert.equal(pinyinPrompt('PROMPT\n', list), 'PROMPT\n哪\n朋友\n> 朋\n> 友\n她\n');
-  assert.equal(pinyinPrompt('PROMPT', [entry('国', 'guó', 'country')]), '');
+  assert.equal(pinyinPrompt('PROMPT', [entry('国', 'guó', 'country', n)]), '');
+  // A word without a part of speech needs help too; a sentence and the characters under a word
+  // never need one.
+  assert.equal(pinyinPrompt('PROMPT', [entry('国', 'guó', 'country')]), 'PROMPT\n国\n');
+  const split = splitEntries([entry('朋友', 'péngyou', 'friend', n)]).entries
+    .map(e => (e.depth ? { ...e, meaning: 'friend', splitFrom: '' } : e));
+  assert.equal(pinyinPrompt('PROMPT', [...split, entry('你好！', 'Nǐ hǎo!', 'Hello!')]), '');
+  // A sentence's chunk is a word: without a part of speech, the sentence is listed with its chunks.
+  const sentence = [entry('你好！', 'Nǐ hǎo!', 'Hello!'), entry('你好', 'nǐ hǎo', 'hello', { depth: 1 })];
+  assert.equal(pinyinPrompt('PROMPT', sentence), 'PROMPT\n你好！\n> 你好\n');
 });
 
 test('the reply to the pinyin prompt fills in each part place by place, and never overwrites', () => {

@@ -149,6 +149,15 @@ button:disabled { opacity: 0.5; cursor: default; }
 .word .print { font-family: 'HG Print', sans-serif; font-size: 34px; line-height: 1.1; color: var(--muted); }
 .word .info { color: var(--muted); }
 .word .info b { color: var(--text); font-weight: 600; }
+.word .info .pos { font-family: 'HG Print', sans-serif; color: var(--text); white-space: nowrap; }
+.pos-key { margin: 8px 0; }
+.pos-key summary { cursor: pointer; padding: 6px 0; }
+.pos-key table { border-collapse: collapse; }
+.pos-key td { padding: 4px 10px 4px 0; vertical-align: top; }
+/* The Chinese term with its pinyin under it (three narrow columns fit a phone screen). */
+.pos-key .term { display: block; font-family: 'HG Print', sans-serif; white-space: nowrap; }
+.pos-key .pinyin { display: block; color: var(--muted); font-size: 0.9em; }
+.pos-key td:last-child { white-space: nowrap; }
 .word .example { margin-top: 4px; }
 .word .example-zh { font-family: 'HG Print', sans-serif; font-size: 1.15rem; color: var(--text); }
 .word .example u { text-decoration-thickness: 2px; text-underline-offset: 4px; }
@@ -179,6 +188,8 @@ button:disabled { opacity: 0.5; cursor: default; }
 .actions button { padding: 6px 10px; }
 
 .edit-form { grid-column: 1 / -1; display: grid; gap: 8px; }
+/* A list box is as wide as its longest choice: keep it inside a phone screen. */
+.edit-form select { width: 100%; max-width: 100%; }
 .edit-form .buttons { margin-top: 0; }
 
 .add-form { display: flex; gap: 8px; margin-top: 12px; }

@@ -19,6 +19,7 @@
 import { MM, PAGE_HEIGHT, SIZES, addModelRows } from './layout.js';
 import { isSentence, chineseChars, examplesOf, EXAMPLE_MAX_BOXES } from './extract.js';
 import { partIndexes } from './listedit.js';
+import { partOfSpeechAndMeaning } from './parts-of-speech.js';
 
 export const SENTENCE_BOXES = [15, 12, 10];   // box sizes in mm
 export const DEFAULT_COPIES = 2;
@@ -60,8 +61,11 @@ function pinyinText(entry) {
   return entry.said ? `${entry.pinyin} → ${entry.said}` : (entry.pinyin || '');
 }
 
+// A phrase of a label: { word, pinyin, meaning }, and partOfSpeech when it has one.
 function phraseOf(entry) {
-  return { word: entry.word, pinyin: pinyinText(entry), meaning: entry.meaning || '' };
+  const phrase = { word: entry.word, pinyin: pinyinText(entry), meaning: entry.meaning || '' };
+  if (entry.partOfSpeech) phrase.partOfSpeech = entry.partOfSpeech;
+  return phrase;
 }
 
 // Where the phrase is in the sentence ({ start, end } box positions), or null when the
@@ -84,7 +88,8 @@ function phraseRange(text, word) {
 // A sentence that comes again keeps its first place; it gets the phrases it does not have yet
 // (each phrase once) and the pinyin or English it lacks. Repeats in grey count too: the sheet
 // is about sentences, so a repeated word's own sentence is printed.
-// Returns [{ text, pinyin, meaning, phrases: [{ word, pinyin, meaning }], underline: [{ start, end }] }].
+// Returns [{ text, pinyin, meaning, phrases: [{ word, pinyin, meaning, partOfSpeech? }],
+//   underline: [{ start, end }] }].
 export function sentenceItems(entries) {
   const items = [];
   const byText = new Map();
@@ -103,8 +108,9 @@ export function sentenceItems(entries) {
         item.phrases.push(phrase);
       } else {
         // The same phrase again (e.g. a chunk that is also the word the sentence was written
-        // for): it keeps its place and gets the pinyin and meaning it lacks.
+        // for): it keeps its place and gets the pinyin, part of speech and meaning it lacks.
         if (!known.pinyin) known.pinyin = phrase.pinyin;
+        if (!known.partOfSpeech && phrase.partOfSpeech) known.partOfSpeech = phrase.partOfSpeech;
         if (!known.meaning) known.meaning = phrase.meaning;
       }
       const range = underlined ? phraseRange(text, phrase.word) : null;
@@ -225,14 +231,15 @@ export function dropUnfitExamples(entries, boxMm, lines) {
   return { entries: out, dropped, count };
 }
 
-// The label above a block, as parts in their own fonts: the phrase in KaiTi, then its pinyin
-// and "- meaning" in the print font (unknown parts left out). Several phrases are joined by " · ".
+// The label above a block, as parts in their own fonts: the phrase in KaiTi, then its pinyin,
+// part of speech and "- meaning" in the print font (unknown parts left out). Several phrases are
+// joined by " · ".
 export function labelRuns(phrases) {
   const runs = [];
   phrases.forEach((phrase, i) => {
     if (i > 0) runs.push({ text: '   ·   ', font: 'print', size: LABEL_SIZE });
     runs.push({ text: phrase.word, font: 'kai', size: PHRASE_SIZE });
-    const rest = [phrase.pinyin, phrase.meaning ? '- ' + phrase.meaning : ''].filter(Boolean).join('   ');
+    const rest = [phrase.pinyin, partOfSpeechAndMeaning(phrase.partOfSpeech, phrase.meaning)].filter(Boolean).join('   ');
     if (rest) runs.push({ text: '   ' + rest, font: 'print', size: LABEL_SIZE });
   });
   return runs;

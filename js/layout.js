@@ -4,6 +4,7 @@
 // (the same as reportlab and pdf-lib).
 
 import { isSentence, chineseChars, PUNCTUATION, SHORT_EXAMPLE_BOXES } from './extract.js';
+import { partOfSpeechLabel, partOfSpeechAndMeaning } from './parts-of-speech.js';
 
 // The font of a character in the KaiTi row. Punctuation comes from the print font: its marks
 // sit where mainland China writes them (。and ， in the bottom-left corner of the box); the
@@ -42,6 +43,12 @@ const SMALL_GRID_TOP = 20;          // mm from the page top
 const SMALL_HEADER_Y = 13;          // mm from the page top
 export const HEADER_TEXT =
   'Row 1: KaiTi 楷体 (handwriting)   Row 2: print 黑体 (screen / phone)   Copy the KaiTi form in the empty boxes.';
+// The part of speech ("名词 míngcí n.") is written in grey in the print row, right after the
+// word. Its boxes have no dashed cross and no lines between them, so no line crosses the text.
+const SMALL_POS_SIZE = 9;           // points
+const SMALL_POS_MIN_SIZE = 6;       // a label that would have to print smaller is left out
+const SMALL_POS_PAD = 1.5;          // mm of space on each side of the text
+const SMALL_POS_COLOR = '#666666';
 
 // Large boxes: measured from samples/Chinese character practice.pdf (mm from the page top).
 const LARGE_FIRST_LABEL = 19;       // label baseline of the first block on a page
@@ -84,13 +91,41 @@ export function emptyRows(rows, boxSize, lines = 1, extra = 0) {
   return Math.min(n, max);
 }
 
-// The text of a large-box label: "word   pinyin   - meaning", leaving out unknown parts.
-// A sentence is already in the boxes under it, so its label is only "pinyin   - meaning".
+// The text of a large-box label: "word   pinyin   名词 míngcí n.   - meaning", leaving out
+// unknown parts. A sentence is already in the boxes under it, so its label is only
+// "pinyin   - meaning".
 export function labelText(item) {
   const parts = isSentence(item.word) ? [] : [item.word];
   if (item.pinyin) parts.push(item.pinyin);
-  if (item.meaning) parts.push('- ' + item.meaning);
+  const rest = partOfSpeechAndMeaning(item.partOfSpeech, item.meaning);
+  if (rest) parts.push(rest);
   return parts.join('   ');
+}
+
+// The width of a text in the print font, in ems, guessed without the font: 1 for a Chinese
+// character, 0.6 for anything else. It is never too small for the part-of-speech labels (they
+// measure 75–90% of it); draw.js shrinks a text that is still too wide for its space.
+export function estimateEm(text) {
+  return [...String(text ?? '')].reduce((sum, ch) => sum + (/[\u3400-\u9FFF]/.test(ch) ? 1 : 0.6), 0);
+}
+
+// Small boxes: where a word's part of speech goes, in the print row of its last model line,
+// right after the word: { row (in the block), start (first column), end (after the last),
+// text }, or null (no part of speech, or no room even at 6 pt).
+export function smallPartOfSpeech(item) {
+  const text = partOfSpeechLabel(item.partOfSpeech);
+  if (!text) return null;
+  const { box, columns } = SIZES.small;
+  const lines = modelLines(item.word, 'small');
+  const start = [...item.word].length - columns * (lines - 1);
+  const free = columns - start;
+  const pad = 2 * SMALL_POS_PAD * MM;
+  let cells = Math.ceil((estimateEm(text) * SMALL_POS_SIZE + pad) / box);
+  if (cells > free) {
+    if (free < 1 || estimateEm(text) * SMALL_POS_MIN_SIZE + pad > free * box) return null;
+    cells = free;   // draw.js shrinks the text to fit
+  }
+  return { row: 2 * lines - 1, start, end: start + cells, text };
 }
 
 // The example sentence line under a large-box grid, like the label:
@@ -180,16 +215,31 @@ function layoutSmall(items) {
   }
   const pageCount = placed.length ? page + 1 : 0;
 
+  // The part-of-speech labels of each page: { row (on the page), start, end, text }.
+  const labels = Array.from({ length: pageCount }, () => []);
+  for (const { item, page: p, row: r } of placed) {
+    const label = smallPartOfSpeech(item);
+    if (label) labels[p].push({ ...label, row: r + label.row });
+  }
+
   // Then draw every page: the full grid, the blocks, and the header with "page/total".
   const pages = [];
   for (let p = 0; p < pageCount; p++) {
     const out = newPage();
+    const labelOn = r => labels[p].find(label => label.row === r);
     for (let r = 0; r < SMALL_ROWS_PER_PAGE; r++) {
       const bottom = gridTop - (r + 1) * box;
+      const label = labelOn(r);
       // Dashed centre cross: one line across the row, one short line down each cell
-      // (the same as reference/make_grid.py).
-      out.crosses.push({ x1: x0, y1: bottom + box / 2, x2: gridRight, y2: bottom + box / 2 });
+      // (the same as reference/make_grid.py). A label's boxes have none.
+      if (label) {
+        if (label.start > 0) out.crosses.push({ x1: x0, y1: bottom + box / 2, x2: x0 + label.start * box, y2: bottom + box / 2 });
+        if (label.end < size.columns) out.crosses.push({ x1: x0 + label.end * box, y1: bottom + box / 2, x2: gridRight, y2: bottom + box / 2 });
+      } else {
+        out.crosses.push({ x1: x0, y1: bottom + box / 2, x2: gridRight, y2: bottom + box / 2 });
+      }
       for (let c = 0; c < size.columns; c++) {
+        if (label && c >= label.start && c < label.end) continue;
         const x = x0 + c * box + box / 2;
         out.crosses.push({ x1: x, y1: bottom, x2: x, y2: bottom + box });
       }
@@ -198,9 +248,27 @@ function layoutSmall(items) {
       const y = gridTop - r * box;
       out.grid.push({ x1: x0, y1: y, x2: gridRight, y2: y });
     }
+    // Vertical lines, from the top of the grid down, with a gap in the rows where they would
+    // cross a label.
     for (let c = 0; c <= size.columns; c++) {
       const x = x0 + c * box;
-      out.grid.push({ x1: x, y1: gridTop, x2: x, y2: gridTop - SMALL_ROWS_PER_PAGE * box });
+      let from = 0;   // first row of the current piece of line
+      for (let r = 0; r <= SMALL_ROWS_PER_PAGE; r++) {
+        const label = r < SMALL_ROWS_PER_PAGE ? labelOn(r) : null;
+        const gap = label && c > label.start && c < label.end;
+        if (r === SMALL_ROWS_PER_PAGE || gap) {
+          if (r > from) out.grid.push({ x1: x, y1: gridTop - from * box, x2: x, y2: gridTop - r * box });
+          from = r + 1;
+        }
+      }
+    }
+    for (const label of labels[p]) {
+      const bottom = gridTop - (label.row + 1) * box;
+      out.texts.push({
+        text: label.text, font: 'print', size: SMALL_POS_SIZE, color: SMALL_POS_COLOR, align: 'left',
+        x: x0 + label.start * box + SMALL_POS_PAD * MM, y: bottom + box / 2 - 0.36 * SMALL_POS_SIZE,
+        maxWidth: (label.end - label.start) * box - 2 * SMALL_POS_PAD * MM,
+      });
     }
     out.texts.push({
       text: HEADER_TEXT, font: 'print', size: 8.5, color: '#666666', align: 'left',
@@ -299,8 +367,10 @@ function layoutLarge(items) {
   return { boxSize: 'large', style: size, pages, blocks };
 }
 
-// items = [{ word, pinyin, meaning, rows, example?, examplePinyin?, exampleMeaning? }],
-// boxSize = "small" | "large" (only large boxes print the example sentence, and only a short
+// items = [{ word, pinyin, partOfSpeech?, meaning, rows, example?, examplePinyin?, exampleMeaning? }],
+// boxSize = "small" | "large". Small boxes print the part of speech in grey in the print row
+// after the word (see smallPartOfSpeech); large boxes print it in the label above the grid.
+// (Only large boxes print the example sentence, and only a short
 // one of 12 boxes or fewer: in KaiTi on its own row under the model rows, and as a small line
 // with pinyin and English under the grid).
 // Returns { boxSize, style, pages, blocks }. Each page lists, in drawing order:

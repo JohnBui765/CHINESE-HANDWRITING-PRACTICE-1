@@ -1,7 +1,7 @@
 // The practice sheet: where everything goes on the pages (no browser APIs, no PDF library).
 //
-//   Part 1  Model list   number · the word in KaiTi boxes · pinyin · "- meaning"
-//   Part 2  Side B only  number · empty boxes · pinyin · "- meaning"   (write the word)
+//   Part 1  Model list   number · the word in KaiTi boxes · pinyin · part of speech "- meaning"
+//   Part 2  Side B only  number · empty boxes · pinyin · part of speech "- meaning" (write the word)
 //   Part 3  Mixed        rounds of all words in a new random order. Each item shows EITHER
 //                        the word (write pinyin and meaning on the line) OR the pinyin and
 //                        meaning (write the word in the empty boxes).
@@ -11,8 +11,10 @@
 //
 // Measured from HSK1_Bai3-4_practice_kai.pdf (14 mm boxes). y = mm from the page top.
 // The result has the same shape as layout.js, so draw.js draws both.
+// Side B is the pinyin, then the part of speech and the meaning: "名词 míngcí n.   - girlfriend".
 
 import { MM, PAGE_HEIGHT, kaiRowFont } from './layout.js';
+import { partOfSpeechAndMeaning } from './parts-of-speech.js';
 
 export const PRACTICE_BOXES = [14, 12, 10];   // box sizes in mm; 14 mm is the sample's
 
@@ -118,7 +120,7 @@ export function practiceRounds(items, rounds, seed) {
   return result;
 }
 
-// items = [{ word, pinyin, meaning }], options = { box: 14 | 12 | 10, rounds: 1-5, seed, name }
+// items = [{ word, pinyin, partOfSpeech?, meaning }], options = { box: 14 | 12 | 10, rounds: 1-5, seed, name }
 export function layoutPractice(items, options = {}) {
   const box = PRACTICE_BOXES.includes(options.box) ? options.box : 14;
   const rounds = Math.min(5, Math.max(1, Math.floor(options.rounds || 3)));
@@ -221,7 +223,8 @@ export function layoutPractice(items, options = {}) {
     const under = top + lines * box;
     if (showSideB) {
       if (item.pinyin) text(item.pinyin, LEFT, under + 5.5, z.pinyinSize, { maxWidth: x(RIGHT - LEFT) });
-      if (item.meaning) text(`- ${item.meaning}`, LEFT, under + 11, z.meaningSize, { maxWidth: x(RIGHT - LEFT) });
+      const rest = partOfSpeechAndMeaning(item.partOfSpeech, item.meaning);
+      if (rest) text(rest, LEFT, under + 11, z.meaningSize, { maxWidth: x(RIGHT - LEFT) });
     } else {
       for (const lineY of [under + 6, under + WIDE_TEXT_END]) {
         page.marks.push({ x1: x(LEFT), y1: y(lineY), x2: x(RIGHT), y2: y(lineY), kind: 'answer' });
@@ -251,7 +254,8 @@ export function layoutPractice(items, options = {}) {
     const meaningX = pinyinX + z.meaningGap;
     if (showSideB) {
       if (item.pinyin) text(item.pinyin, pinyinX, top + z.textY, z.pinyinSize, { maxWidth: x(z.meaningGap - 2) });
-      if (item.meaning) text(`- ${item.meaning}`, meaningX, top + z.textY, z.meaningSize, { maxWidth: x(RIGHT - meaningX) });
+      const rest = partOfSpeechAndMeaning(item.partOfSpeech, item.meaning);
+      if (rest) text(rest, meaningX, top + z.textY, z.meaningSize, { maxWidth: x(RIGHT - meaningX) });
     } else {
       page.marks.push({ x1: x(pinyinX), y1: y(top + z.lineY), x2: x(RIGHT), y2: y(top + z.lineY), kind: 'answer' });
     }

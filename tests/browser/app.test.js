@@ -272,14 +272,15 @@ test('Split keeps the word with its characters under it; the pinyin prompt fills
   await page.click('#copy-pinyin-prompt');
   await page.waitForSelector('#list-message.ok');
   const copied = await page.evaluate(() => navigator.clipboard.readText());
-  assert.ok(copied.endsWith('THE LIST:\n女朋友\n> 女\n> 朋\n> 友\n姐姐\n> 姐\n> 姐\n中国\n> 中\n> 国\n'), copied.slice(-80));
+  // (国 has its pinyin and meaning, but no part of speech yet.)
+  assert.ok(copied.endsWith('THE LIST:\n女朋友\n> 女\n> 朋\n> 友\n姐姐\n> 姐\n> 姐\n国\n中国\n> 中\n> 国\n'), copied.slice(-80));
 
   // The AI's reply fills in each character place by place: same order, rows kept, no question.
   await pasteAndRead(page, '```\n女朋友 | nǚ péngyou | girlfriend\n> 女 | nǚ | woman\n> 朋 | péng | friend\n' +
     '> 友 | yǒu → you | friend\n姐姐 | jiějie | older sister\n> 姐 | jiě | older sister\n> 姐 | jiě → jie | older sister\n' +
     '中国 | Zhōngguó | China\n> 中 | zhōng | middle\n> 国 | guó | country\n```');
   assert.equal(questions, 1);
-  assert.match(await page.textContent('#message'), /Filled in the pinyin and meaning of 6 word/);
+  assert.match(await page.textContent('#message'), /Filled in the pinyin, part of speech or meaning of 6 word/);
   assert.match(await page.textContent('#list .word:nth-child(4) .info'), /yǒu → you friend/);
   const count = await page.locator('#list .word').count();
   for (let i = 0; i < count; i++) assert.ok(!(await flagsOf(page, i)).some(f => f.includes('Pinyin taken')), `word ${i}`);
@@ -291,6 +292,67 @@ test('Split keeps the word with its characters under it; the pinyin prompt fills
   await pasteAndRead(page, '山 | shān | mountain\n水果 | shuǐguǒ | fruit\n> 水 | shuǐ → shuí | water');
   assert.match(await page.textContent('#message'), /only repeats the example/);
   assert.equal(await page.locator('#list .word').count(), count);
+  assert.deepEqual(problems, []);
+  await context.close();
+});
+
+test('part of speech: read from a reply, shown, chosen in Edit, listed on tab 2, asked for, saved and printed', async () => {
+  const { context, page, problems } = await openApp({ permissions: ['clipboard-read', 'clipboard-write'] });
+  await page.waitForTimeout(300);
+  // The key on tab 1: the 16, each with its Chinese term, pinyin, English and abbreviation.
+  assert.equal(await page.locator('#pos-table tr').count(), 16);
+  assert.deepEqual(await page.$$eval('#pos-table tr:nth-child(14) :is(.term, .pinyin, td + td)', cells => cells.map(c => c.textContent)),
+    ['能愿动词', 'néngyuàn dòngcí', 'modal verb', 'mod.']);
+  await pasteAndRead(page, '```\n# Bài 9\n1 | 女朋友 | nǚ péngyou | n. | girlfriend\n> 女 | nǚ | woman\n> 朋 | péng | friend\n' +
+    '> 友 | yǒu → you | friend\n1 | 对 | duì | adj./prep. | right; towards\n1 | 你好 | nǐ hǎo | - | hello\n> 你 | nǐ → ní | you\n' +
+    '> 好 | hǎo | good\n1 | 国 | guó | country\n# total: 4\n```');
+  // Shown after the pinyin; nothing for the characters under a word, for "-" (none) or when not known.
+  assert.equal(await page.textContent('#list .word:nth-child(1) .info .pos'), '名词 míngcí n.');
+  assert.equal(await page.textContent('#list .word:nth-child(5) .info .pos'), '形容词 xíngróngcí adj. / 介词 jiècí prep.');
+  assert.equal(await page.locator('#list .word .pos').count(), 2);
+  // Tab 2 lists the printed words that have none yet: 国, not 你好 ("-") or the characters.
+  await page.click('#tab-sheet');
+  assert.match(await page.textContent('#no-part-of-speech'), /No part of speech \(1\): 国/);
+  await page.check('input[name="sheet-type"][value="sentences"]');
+  assert.equal(await page.textContent('#no-part-of-speech'), '');
+  await page.check('input[name="sheet-type"][value="grid"]');
+  await page.click('#tab-words');
+  // The pinyin prompt asks only for 国.
+  await page.click('#copy-pinyin-prompt');
+  await page.waitForSelector('#list-message.ok');
+  assert.ok((await page.evaluate(() => navigator.clipboard.readText())).endsWith('THE LIST:\n国\n'));
+  // Edit: a character under a word has no lists; a word has two.
+  await page.click('#list .word:nth-child(2) button[data-action="edit"]');
+  assert.equal(await page.locator('.edit-form select').count(), 0);
+  await page.click('.edit-form button[data-action="cancel-edit"]');
+  await page.click('#list .word:nth-child(9) button[data-action="edit"]');
+  assert.equal(await page.locator('.edit-form select').count(), 2);
+  await page.selectOption('.edit-form select[name="partOfSpeech0"]', 'n.');
+  await page.click('.edit-form button[type="submit"]');
+  assert.equal(await page.textContent('#list .word:nth-child(9) .info .pos'), '名词 míngcí n.');
+  await page.click('#tab-sheet');
+  assert.equal(await page.textContent('#no-part-of-speech'), '');
+  await page.click('#tab-words');
+  // "None" in Edit: the label goes, and the word is not asked about again.
+  await page.click('#list .word:nth-child(5) button[data-action="edit"]');
+  assert.equal(await page.inputValue('.edit-form select[name="partOfSpeech1"]'), 'prep.');
+  await page.selectOption('.edit-form select[name="partOfSpeech0"]', '-');
+  await page.click('.edit-form button[type="submit"]');
+  assert.equal(await page.locator('#list .word:nth-child(5) .info .pos').count(), 0);
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('chinese-handwriting-practice-1.current')).entries);
+  assert.deepEqual(saved.map(e => e.partOfSpeech), ['n.', '', '', '', '-', '-', '', '', 'n.']);
+  // Save list writes the column between the pinyin and the meaning.
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#save-list')]);
+  const listFile = path.join(OUT, 'pos-list.txt');
+  await download.saveAs(listFile);
+  const list = fs.readFileSync(listFile, 'utf8');
+  assert.match(list, /^女朋友 \| nǚ péngyou \| n\. \| girlfriend$/m);
+  assert.match(list, /^> 女 \| nǚ \| woman$/m);
+  assert.match(list, /^对 \| duì \| - \| right; towards$/m);
+  assert.match(list, /^国 \| guó \| n\. \| country$/m);
+  // The PDF has the label in the print row (small boxes).
+  const small = await makePdf(page, 'small', 'pos-app-small.pdf');
+  if (HAVE_PYMUPDF) assert.match(checkPdf(small.file).text.join('\n'), /名词 míngcí n\./);
   assert.deepEqual(problems, []);
   await context.close();
 });

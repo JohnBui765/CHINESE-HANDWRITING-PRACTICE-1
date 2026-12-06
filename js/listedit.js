@@ -1,6 +1,7 @@
 // Changes to the word list that the check screen offers: Split and Unsplit, moving and
 // deleting a word with its parts, the repeats that are printed only once, filling in pinyin,
-// meaning and example sentences from an AI reply, and the pinyin and example prompts.
+// part of speech, meaning and example sentences from an AI reply, and the pinyin and example
+// prompts.
 // No browser APIs, so Node can test it.
 //
 // The list is flat. A word's parts follow it, one level deeper (depth 1): its characters, or
@@ -13,6 +14,7 @@
 import { splitPinyin } from './pinyin.js';
 import {
   chineseChars, groupsOf, isSentence, countSyllables, EXAMPLE_MAX_BOXES, MOST_EXAMPLES, examplesOf, addExample,
+  partOfSpeechFlags,
 } from './extract.js';
 
 // The format example in prompts/pinyin-meaning.txt. If the AI's reply has only these
@@ -113,6 +115,7 @@ function partsFor(entry, entries) {
     word: ch,
     pinyin: syllables ? syllables[i] : '',
     said: said && syllables && said[i] !== syllables[i] ? said[i] : '',
+    partOfSpeech: '',   // a character under a word has none
     meaning: '',
     page: null,
     unsure: false,
@@ -171,13 +174,14 @@ export function moveEntry(entries, index, direction) {
   return [...entries.slice(0, index), ...entries.slice(end, nextEnd), ...entries.slice(index, end), ...entries.slice(nextEnd)];
 }
 
-// The pasted lines that can fill in the list: words with pinyin or a meaning (lines like
-// "女 | nǚ | woman"), leaving out the prompt's example words that the list does not have (a
+// The pasted lines that can fill in the list: words with pinyin, a part of speech or a meaning
+// (lines like "女 | nǚ | n. | woman"), leaving out the prompt's example words that the list does not have (a
 // list may well have 水果). Words from the AI's own remarks ("as in 朋友") have neither pinyin
 // nor meaning, so they don't count.
 // A word with an example sentence counts too (the reply to the example sentences prompt).
 function usefulLines(incoming, inList) {
-  return incoming.filter(entry => !(entry.depth > 0) && (entry.pinyin || entry.meaning || examplesOf(entry).length) &&
+  return incoming.filter(entry => !(entry.depth > 0) &&
+    (entry.pinyin || entry.partOfSpeech || entry.meaning || examplesOf(entry).length) &&
     !([...PINYIN_PROMPT_EXAMPLE, ...EXAMPLE_PROMPT_EXAMPLE].includes(entry.word) && !inList.has(entry.word)));
 }
 
@@ -189,15 +193,17 @@ export function allInList(entries, incoming) {
   return useful.length > 0 && useful.every(entry => words.has(entry.word));
 }
 
-// Fills in pinyin, meaning and example sentences from a pasted list (e.g. the AI's reply to
-// the pinyin prompt or to the example sentences prompt). It only fills what is missing: an
-// empty pinyin or meaning, pinyin cut from a word (then that warning goes away), or example
+// Fills in pinyin, part of speech, meaning and example sentences from a pasted list (e.g. the
+// AI's reply to the pinyin prompt or to the example sentences prompt). It only fills what is
+// missing: an empty pinyin, part of speech (where the entry can have one, see
+// partOfSpeechFlags) or meaning, pinyin cut from a word (then that warning goes away), or example
 // sentences until an entry has `count` of them (the "sentences per phrase" setting). What the
 // owner already has is kept: a sentence is never replaced, and never added twice.
 // The "> " lines under a pasted word fill in the parts of that word, place by place, so each
 // character gets the reading it has in that word.
 // Returns { entries, updated, filled, examples, sentences, completed }: updated = how many
-// entries got something new; filled = how many entries got pinyin or a meaning; examples = how
+// entries got something new; filled = how many entries got pinyin, a part of speech or a
+// meaning; examples = how
 // many words got a new example sentence, and sentences = how many new sentences (each counted
 // once per word); completed = how many words got the missing pinyin or English of a sentence
 // they had.
@@ -209,13 +215,14 @@ export function fillIn(entries, incoming, count = MOST_EXAMPLES) {
     if (!byWord.has(group.head.word)) byWord.set(group.head.word, group);
   }
   const out = entries.map(entry => ({ ...entry }));
+  const takes = partOfSpeechFlags(out);
   const changed = new Set();
   const filled = new Set();
   const examples = new Set();
   const sentences = new Set();   // "word + sentence", so a sentence given to two entries counts once
   const completed = new Set();
   const fill = (index, source) => {
-    const result = fillFrom(out[index], source, count);
+    const result = fillFrom(out[index], source, count, takes[index]);
     if (result.word || result.added.length || result.more) changed.add(index);
     if (result.word) filled.add(index);
     if (result.added.length) examples.add(out[index].word);
@@ -243,14 +250,19 @@ export function fillIn(entries, incoming, count = MOST_EXAMPLES) {
 }
 
 // Fills `entry` from `source` where something is missing. Returns { word, added, more }: whether
-// its pinyin or meaning changed, the new example sentences it got (up to `count` in all), and
-// whether a sentence it had got its missing pinyin or English.
-function fillFrom(entry, source, count) {
+// its pinyin, part of speech (only when `takesPartOfSpeech`) or meaning changed, the new example
+// sentences it got (up to `count` in all), and whether a sentence it had got its missing pinyin
+// or English.
+function fillFrom(entry, source, count, takesPartOfSpeech) {
   let changed = false;
   if (source.pinyin && (!entry.pinyin || entry.splitFrom)) {
     entry.pinyin = source.pinyin;
     entry.said = source.said || '';
     entry.splitFrom = '';
+    changed = true;
+  }
+  if (takesPartOfSpeech && source.partOfSpeech && !entry.partOfSpeech) {
+    entry.partOfSpeech = source.partOfSpeech;
     changed = true;
   }
   if (source.meaning && !entry.meaning) {
@@ -316,20 +328,24 @@ export function upgradeEntries(entries) {
   return out;
 }
 
-const needsHelp = entry => !entry.pinyin || !entry.meaning || Boolean(entry.splitFrom);
+// An entry needs the AI's help when it has no pinyin, no meaning, pinyin cut from a word, or
+// no part of speech where it can have one (`takes`, see partOfSpeechFlags).
+const needsHelp = (entry, takes) => !entry.pinyin || !entry.meaning || Boolean(entry.splitFrom) ||
+  (takes && !entry.partOfSpeech);
 
-// The words to ask the AI about: those without pinyin or meaning, and parts made by Split
-// (their pinyin came from a word). A word whose parts need help is listed with all its parts
+// The words to ask the AI about: those without pinyin, part of speech or meaning, and parts made
+// by Split (their pinyin came from a word). A word whose parts need help is listed with all its parts
 // as "> " lines, so the AI can give each character the reading it has in that word.
 // Returns the prompt with the list after it, or '' when nothing needs help.
 export function pinyinPrompt(promptText, entries) {
   const lines = [];
   const listed = new Set();    // words already at the start of a line
   const covered = new Set();   // entries already asked about as a "> " line
+  const takes = partOfSpeechFlags(entries);
   entries.forEach((entry, index) => {
     const parts = partIndexes(entries, index);
-    const partsNeedHelp = parts.some(i => needsHelp(entries[i]));
-    if (!partsNeedHelp && (covered.has(index) || !needsHelp(entry))) return;
+    const partsNeedHelp = parts.some(i => needsHelp(entries[i], takes[i]));
+    if (!partsNeedHelp && (covered.has(index) || !needsHelp(entry, takes[index]))) return;
     if (listed.has(entry.word)) return;
     listed.add(entry.word);
     lines.push(entry.word);

@@ -132,6 +132,64 @@ describe('§7 reading a passage', () => {
     assert.equal(readPassage('# Lesson 1\n1 | 你好！').name, 'Lesson 1');
   });
 
+  test('a word list with example sentences: its "= " lines, one paragraph per word (Bài 12)', () => {
+    const r = readPassage(read('tests/fixtures/bai12_wordlist.txt'), 'Bai_12');
+    assert.equal(r.fromWordList, true);
+    assert.equal(r.wordList, false);
+    assert.equal(r.plain, false);
+    assert.equal(r.name, 'Bài 12');
+    assert.equal(r.title, null, 'a word list\u2019s "#" line is its name, not a title');
+    assert.equal(r.sentences.length, 24, '29 "= " lines, 5 of them repeats');
+    assert.ok(r.notices.some(n => n.includes('24 example sentence(s)') && n.includes('5 repeated')));
+    assert.deepEqual(r.sentences[0], {
+      paragraph: 1, text: '今天天气怎么样？冷吗？', pinyin: 'Jīntiān tiānqì zěnmeyàng? Lěng ma?',
+      meaning: "How's the weather today? Is it cold?", unsure: false, dropped: [],
+    });
+    // 天气's own sentence and its part 天's sentence share paragraph 1; 这里 starts paragraph 2.
+    assert.deepEqual(r.sentences.slice(0, 3).map(s => [s.paragraph, s.text]),
+      [[1, '今天天气怎么样？冷吗？'], [1, '我们在中国玩了三天。'], [2, '这里的天气非常热。']]);
+    // 天 (a word again) has only a repeated sentence: no paragraph. 下雨 is paragraph 3.
+    assert.deepEqual(r.sentences.filter(s => s.paragraph === 3).map(s => s.text),
+      ['今天下雨了，我们在家吧。', '外边下雪了，真漂亮！', '外边的雨很大，不要去了。']);
+    assert.equal(new Set(r.sentences.map(s => s.text)).size, 24, 'each sentence once');
+    assert.ok(!r.sentences.some(s => s.text === '天气' || s.text.includes('；')), 'no word lines, no "day; sky"');
+    assert.deepEqual([...new Set(r.sentences.map(s => s.paragraph))], Array.from({ length: 20 }, (_, i) => i + 1));
+    // Saved and read again as a passage: the same sentences.
+    const back = readPassage(toPassageText(r));
+    assert.deepEqual(back.sentences, r.sentences);
+    assert.equal(back.name, 'Bài 12');
+    // Every sentence's pinyin fits its boxes (the answer key is complete).
+    assert.ok(r.sentences.every(s => pinyinComplete(s.text, s.pinyin)), 'pinyin aligns');
+  });
+
+  test('word lists: the lesson format and its AI reply, " ?", fences; without "= " lines it stays on tab 1', () => {
+    const lesson = '# 第一课\n猫 | māo | n. | cat\n= 我有一只猫。 | Wǒ yǒu yì zhī māo. | I have a cat. ?\n' +
+      '> 猫 | māo | cat\n下雨 | xiàyǔ | v. | to rain\n= 下雨了！ | Xiàyǔ le! | It\u2019s raining!\n=> 不是 | not a sentence\n# 第二课\n' +
+      '好 | hǎo\n= 你好吗？ | Nǐ hǎo ma? | How are you?\n# total: 3';
+    const r = readPassage(lesson, 'x');
+    assert.equal(r.fromWordList, true);
+    assert.equal(r.name, '第一课', 'the first "#" line; a second one is not a second passage');
+    assert.equal(r.title, null);
+    assert.equal(r.total, null, 'a word list\u2019s total counts words, not sentences');
+    assert.deepEqual(r.sentences.map(s => [s.paragraph, s.text, s.unsure]),
+      [[1, '我有一只猫。', true], [2, '下雨了！', false], [3, '你好吗？', false]]);
+    assert.equal(r.sentences[2].pinyin, 'Nǐ hǎo ma?', 'a sentence\u2019s own question mark is not the flag');
+    // The worksheet reply format (page numbers), in a code fence with text around it.
+    const reply = 'Here you are:\n```\n# Bài 9\n1 | 你好 | nǐ hǎo | - | hello\n= 你好，我是王方。 | Nǐ hǎo, wǒ shì Wáng Fāng. | Hello, I am Wang Fang.\n' +
+      '> 你 | nǐ → ní | you\n2 | 老师 | lǎoshī | n. | teacher\n= 她是我的老师。 | Tā shì wǒ de lǎoshī. | She is my teacher.\n# total: 2\n```\nDone.';
+    const rr = readPassage(reply, 'x');
+    assert.equal(rr.fromWordList, true);
+    assert.deepEqual(rr.sentences.map(s => [s.paragraph, s.text]), [[1, '你好，我是王方。'], [2, '她是我的老师。']]);
+    // A word list without example sentences: nothing to lay out (tab 1).
+    const words = readPassage('# Bài 5\n女朋友 | nǚ péngyou | n. | girlfriend\n哪 | nǎ | pron. | which\n> 哪 | nǎ', 'x');
+    assert.equal(words.wordList, true);
+    assert.equal(words.sentences.length, 0);
+    // A passage and plain text are not word lists.
+    assert.equal(readPassage(REPLY).fromWordList, false);
+    assert.equal(readPassage('我有一只猫。\n= 它很小。').fromWordList, false, 'no "|" word lines: plain text');
+    assert.equal(readPassage('猫\n狗\n鱼').wordList, false, 'a column of bare words is plain text');
+  });
+
   test('characters that are not printed are listed; ASCII quotes, a lone … and a final ： are handled', () => {
     const r = readPassage('1 | 我有2个a苹果（大的）·好吗 | x\n2 | 他说:"你好..." | y\n3 | 他说： | z\n4 | 等一下— | w');
     assert.equal(r.sentences[0].text, '我有个苹果大的好吗');

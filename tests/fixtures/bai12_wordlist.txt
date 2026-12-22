@@ -1,0 +1,74 @@
+# Bài 12
+天气 | tiānqì | weather
+= 今天天气怎么样？冷吗？ | Jīntiān tiānqì zěnmeyàng? Lěng ma? | How's the weather today? Is it cold?
+> 天 | tiān | day; sky
+= 我们在中国玩了三天。 | Wǒmen zài Zhōngguó wán le sān tiān. | We spent three days in China.
+> 气 | qì | air
+这里 | zhèlǐ | here
+= 这里的天气非常热。 | Zhèli de tiānqì fēicháng rè. | The weather here is very hot.
+> 这 | zhè | this
+> 里 | lǐ | inside
+天 | tiān | day
+= 我们在中国玩了三天。 | Wǒmen zài Zhōngguó wán le sān tiān. | We spent three days in China.
+下雨 | xiàyǔ | to rain
+= 今天下雨了，我们在家吧。 | Jīntiān xiàyǔ le, wǒmen zài jiā ba. | It's raining today; let's stay home.
+> 下 | xià | to fall; to go down
+= 外边下雪了，真漂亮！ | Wàibian xià xuě le, zhēn piàoliang! | It's snowing outside; so pretty!
+> 雨 | yǔ | rain
+= 外边的雨很大，不要去了。 | Wàibian de yǔ hěn dà, bú yào qù le. | It's raining hard outside; don't go.
+了 | le | (particle: change; done)
+= 我弟弟今年八岁了。 | Wǒ dìdi jīnnián bā suì le. | My younger brother is eight this year.
+雨 | yǔ | rain
+= 外边的雨很大，不要去了。 | Wàibian de yǔ hěn dà, bú yào qù le. | It's raining hard outside; don't go.
+有点儿 | yǒudiǎnr | a bit
+= 这件衣服有点儿贵。 | Zhè jiàn yīfu yóudiǎnr guì. | This piece of clothing is a bit expensive.
+> 有 | yǒu → yóu | to have
+> 点 | diǎn | dot; a bit
+> 儿 | ér → r | (r-ending)
+觉得 | juéde | to feel; to think
+= 你觉得这件衣服怎么样？ | Nǐ juéde zhè jiàn yīfu zěnmeyàng? | What do you think of this outfit?
+> 觉 | jué | to feel
+> 得 | dé → de | to get
+冷 | lěng | cold
+= 昨天很冷，今天不冷了。 | Zuótiān hén lěng, jīntiān bù lěng le. | It was cold yesterday, but not today.
+下 | xià | to fall; to go down
+= 外边下雪了，真漂亮！ | Wàibian xià xuě le, zhēn piàoliang! | It's snowing outside; so pretty!
+雪 | xuě | snow
+= 你喜欢雪吗？我很喜欢。 | Ní xǐhuan xuě ma? Wǒ hén xǐhuan. | Do you like snow? I love it.
+来 | lái | to come
+= 明天你能来我家吗？ | Míngtiān nǐ néng lái wǒ jiā ma? | Can you come to my place tomorrow?
+公司 | gōngsī | company
+= 我爸爸开车去公司上班。 | Wǒ bàba kāichē qù gōngsī shàngbān. | My dad drives to his office.
+> 公 | gōng | public
+> 司 | sī | to manage
+生病 | shēngbìng | to get sick
+= 我生病了，今天不去上班。 | Wǒ shēngbìng le, jīntiān bú qù shàngbān. | I'm sick, so I'm not going to work today.
+> 生 | shēng | to be born; life
+> 病 | bìng | illness
+= 你的病怎么样了？ | Nǐ de bìng zěnmeyàng le? | How are you feeling now?
+看病 | kànbìng | to see a doctor
+= 你生病了？去医院看病吧！ | Nǐ shēngbìng le? Qù yīyuàn kànbìng ba! | You're sick? Go and see a doctor!
+> 看 | kàn | to look; to see
+> 病 | bìng | illness
+= 你的病怎么样了？ | Nǐ de bìng zěnmeyàng le? | How are you feeling now?
+病 | bìng | illness
+= 你的病怎么样了？ | Nǐ de bìng zěnmeyàng le? | How are you feeling now?
+一点儿 | yìdiǎnr | a little
+= 我会说一点儿中文。 | Wǒ huì shuō yìdiǎnr Zhōngwén. | I can speak a little Chinese.
+> 一 | yī → yì | one
+> 点 | diǎn | dot; a bit
+> 儿 | ér → r | (r-ending)
+药 | yào | medicine
+= 医生说要吃药，多喝水。 | Yīshēng shuō yào chī yào, duō hē shuǐ. | The doctor says take the medicine and drink lots of water.
+天 | tiān | sky
+= 你看，今天的天很漂亮。 | Nǐ kàn, jīntiān de tiān hěn piàoliang. | Look, the sky is beautiful today.
+回 | huí | to return
+= 你今天几点回家？ | Nǐ jīntiān jí diǎn huí jiā? | What time are you coming home today?
+再 | zài | again
+= 我想再吃一个包子。 | Wǒ xiǎng zài chī yí ge bāozi. | I want to eat one more steamed bun.
+喝 | hē | to drink
+= 你想喝什么？我想喝水。 | Ní xiǎng hē shénme? Wó xiǎng hē shuǐ. | What do you want to drink? Water.
+热 | rè | hot
+= 今天太热了，我不想去。 | Jīntiān tài rè le, wǒ bù xiǎng qù. | It's too hot today; I don't want to go.
+水 | shuǐ | water
+= 天气很热，你要多喝水。 | Tiānqì hěn rè, nǐ yào duō hē shuǐ. | It's hot, so drink lots of water.

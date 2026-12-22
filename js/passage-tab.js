@@ -81,7 +81,7 @@ export function initPassageTab({ settings, fontChars, common, prompts, kaiFont }
       return;
     }
     if (result.wordList) {
-      message('This looks like a word list: paste it on tab 1.', 'problem');
+      message('This looks like a word list without example sentences (\u201c= \u201d lines), so there is nothing to lay out. Paste it on tab 1.', 'problem');
       return;
     }
     if (!result.sentences.length && !result.title) {

@@ -285,8 +285,21 @@ code-block finder, the ` ?` flag reading, `EXAMPLE_MARK`). Don't copy its code.
   format where no sentence has pinyin or English is treated as plain too (one notice instead of
   a "No pinyin and no English" warning on every row), so a saved plain text reads back the same. A first line of at most 20 boxes with no end mark (。！？) is the title. The key
   needs pinyin, so it is off.
-- A paste that looks like a **word list** (most lines have no punctuation in the Chinese column,
-  like a tab-1 reply): "This looks like a word list: paste it on tab 1."
+- A **word list** (tab 1's lesson format or its AI reply: most lines with Chinese, other than
+  `> `, `= ` and `#` lines, have no punctuation in their Chinese column) **with example
+  sentences** (`= ` lines) is read as a passage of those sentences (built December 2026, the
+  owner's decision): every `= ` line in order, with its pinyin and English (` ?` is the flag);
+  a repeated sentence only once (its first place); one paragraph per word, holding its own
+  sentences and those of its `> ` parts (a word whose sentences are all repeats adds none). Word
+  lines and `> ` lines are not printed. Every `#` line is a lesson name (the first one is the
+  passage's name; never a title, so a second `#` line is not a second passage), and its
+  `# total` is ignored (it counts words). A notice says "Read as a word list: its N example
+  sentence(s), one paragraph per word. M repeated sentence(s) were left out." `fromWordList`
+  is true. Bài 12 (`tests/fixtures/bai12_wordlist.txt`): 29 `= ` lines, 24 sentences, 20
+  paragraphs.
+- A word list **without** `= ` lines (and with `|` columns, like a tab-1 reply): "This looks like
+  a word list without example sentences (“= ” lines), so there is nothing to lay out. Paste it
+  on tab 1." (`wordList`). A column of bare words with no `|` stays plain text.
 
 ```js
 PassageResult = {
@@ -295,6 +308,8 @@ PassageResult = {
   sentences,     // [{ paragraph: 1|2…, text, pinyin, meaning, unsure, dropped: ['2', 'a'] }]
   total,         // the `# total` number, or null
   plain,         // true when read as plain text
+  fromWordList,  // true when the sentences are a word list's `= ` lines
+  wordList,      // true for a word list without `= ` lines (nothing to lay out)
   continueFrom, nothing, echoedExample,
   notices,       // [text]
 }

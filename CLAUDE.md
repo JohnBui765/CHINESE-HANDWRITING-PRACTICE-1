@@ -207,8 +207,9 @@ phone (ids `tab-words`, `tab-sheet`, `tab-passage`; `showTab(name)`). The layout
 phone screen (one column, big touch targets) and on a PC.
 
 **Tab 3 in short** (details in `docs/passage-tab.md`): paste the AI's reply (two prompts: write
-a passage at HSK 1–6 of about 100–300 boxes; copy a textbook text) or any Chinese text, or open a
-file → a check list (title, then each sentence by paragraph, with warnings and errors) → Make PDF
+a passage at HSK 1–6 of about 100–300 boxes; copy a textbook text), any Chinese text, or a
+word list with example sentences (its `= ` lines become the passage, one paragraph per word), or
+open a file → a check list (title, then each sentence by paragraph, with warnings and errors) → Make PDF
 with box size 10 / 12 / 8.5 mm, colour or black & white, and the parts 写拼音 (pinyin practice)
 and 答案 (answer key). File `<name>_gaozhi.pdf`. The passage is kept in localStorage. The
 answer key's pinyin is textbook-style (no 3rd-tone change; 一 and 不 changed), and an r-ending's

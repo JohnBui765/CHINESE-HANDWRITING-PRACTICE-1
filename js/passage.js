@@ -3,7 +3,7 @@
 // The full spec is docs/passage-tab.md.
 //
 // This file has no browser APIs, so Node tests can check it directly. It holds:
-//   readPassage    reading the AI's reply (or plain text)            (spec §7)
+//   readPassage    reading the AI's reply, a word list or plain text  (spec §7)
 //   toPassageText  writing it back in the same format
 //   passagePrompt  filling in the numbers of prompts/passage-write.txt (§6)
 //   alignPinyin    one pinyin syllable per box, for the answer key   (§11.2)
@@ -17,10 +17,11 @@
 //   sentences,     // [{ paragraph, text, pinyin, meaning, unsure, dropped: ['2', 'a'] }]
 //   total,         // the "# total" number, or null
 //   plain,         // true when read as plain text (no pinyin, no English)
+//   fromWordList,  // true when the sentences are a word list's example sentences ("= " lines)
 //   continueFrom,  // N of "# continue from paragraph N" (the answer is not finished), else null
 //   nothing,       // the reason of "# nothing to copy: …", else ''
 //   echoedExample, // true when the text only repeats the prompt or its example
-//   wordList,      // true when the text looks like a word list (for tab 1)
+//   wordList,      // true when the text looks like a word list without example sentences (for tab 1)
 //   notices,       // [text]: shown once at the top of the check list
 // }
 
@@ -68,7 +69,7 @@ const ASCII_MARKS = ',!?:;.';
 export function readPassage(text, fallbackName = '') {
   const result = {
     name: '', title: null, sentences: [], total: null, plain: false, continueFrom: null, nothing: '',
-    echoedExample: false, wordList: false, notices: [],
+    echoedExample: false, wordList: false, fromWordList: false, notices: [],
   };
   const all = splitLines(normalize(text));
   // The prompt itself was pasted back (or the AI copied it).
@@ -77,9 +78,15 @@ export function readPassage(text, fallbackName = '') {
     result.name = fallbackName || 'Untitled';
     return result;
   }
-  const lines = codeBlock(all, isSentenceLine);
-  const state = { names: [], titleRemovedMark: false, secondPassage: false };
-  if (lines.some(isSentenceLine)) {
+  const lines = codeBlock(all, line => isSentenceLine(line) || isExampleLine(line));
+  const state = { names: [], titleRemovedMark: false, secondPassage: false, repeated: 0 };
+  const list = wordListKind(lines);
+  if (list === 'examples') {
+    // A word list with example sentences: the passage is its "= " lines (spec §7).
+    readWordList(lines, result, state);
+  } else if (list === 'words') {
+    result.wordList = true;
+  } else if (lines.some(isSentenceLine)) {
     readColumns(lines, result, state);
   } else {
     result.plain = true;
@@ -90,6 +97,10 @@ export function readPassage(text, fallbackName = '') {
   result.name = (result.title && result.title.text) || state.names[0] || String(fallbackName || '').trim() || 'Untitled';
   if (state.titleRemovedMark) result.notices.push('The title\u2019s full stop was removed (a title has none).');
   if (state.secondPassage) result.notices.push('The text has a second title: only the first passage is used.');
+  if (result.fromWordList) {
+    result.notices.push(`Read as a word list: its ${result.sentences.length} example sentence(s), one paragraph per word.` +
+      (state.repeated ? ` ${state.repeated} repeated sentence(s) were left out.` : ''));
+  }
   if (result.total !== null && result.total !== result.sentences.length) {
     result.notices.push(`The AI says ${result.total} sentence(s), but ${result.sentences.length} were read.`);
   }
@@ -180,6 +191,95 @@ function readColumns(lines, result, state) {
   if (result.sentences.length >= 2 && lists > result.sentences.length / 2) result.wordList = true;
   // No sentence has pinyin or English: it reads like plain text (the key is off).
   if (result.sentences.length && !result.sentences.some(s => s.pinyin || s.meaning)) result.plain = true;
+}
+
+// ---- A word list (tab 1's lesson format, or its AI reply) ----
+//   # Bài 12
+//   天气 | tiānqì | weather
+//   = 今天天气怎么样？ | Jīntiān tiānqì zěnmeyàng? | How's the weather today?
+//   > 天 | tiān | day; sky
+//   = 我们在中国玩了三天。 | Wǒmen zài Zhōngguó wán le sān tiān. | We spent three days in China.
+// A "= " line is an example sentence of the line above it; "=>" and "==" lines are not.
+function isExampleLine(line) {
+  const s = String(line).trim();
+  return /^=(?![=>])/.test(s) && CHINESE_CHAR.test(s);
+}
+
+// A line of a word: Chinese in its first column with Chinese, and no punctuation there (a
+// word, not a sentence). "> " lines (parts), "= " lines and "#" lines are not word lines.
+function isWordLine(line) {
+  const s = String(line).trim();
+  if (!s || s.startsWith('#') || s.startsWith('>') || isExampleLine(s) || !CHINESE_CHAR.test(s)) return false;
+  const columns = stripLineDecoration(flagOf(s).text).split('|');
+  const word = sentenceText(columns.find(c => CHINESE_CHAR.test(c))).text;
+  return !/[。，、！？：；…—]/.test(word);
+}
+
+// 'examples' for a word list with example sentences, 'words' for one without (the old "paste
+// it on tab 1" case, when it has "|" columns), '' for a passage or plain text. A word list is a
+// text where most lines with Chinese (other than "> ", "= " and "#" lines) are word lines.
+function wordListKind(lines) {
+  const chinese = lines.filter(l => {
+    const s = l.trim();
+    return CHINESE_CHAR.test(s) && !s.startsWith('#') && !s.startsWith('>') && !isExampleLine(s);
+  });
+  const words = chinese.filter(isWordLine);
+  if (!words.length || words.length * 2 <= chinese.length) return '';
+  if (lines.some(isExampleLine)) return 'examples';
+  // Without "= " lines only a list with "|" columns counts (a column of bare words is plain text).
+  return words.length >= 2 && words.filter(l => l.includes('|')).length * 2 > words.length ? 'words' : '';
+}
+
+// Every "= " line in order, once (a repeated sentence keeps its first place). One paragraph per
+// word: its own sentences and those of its "> " parts. A word whose sentences are all repeats
+// adds no paragraph. Word lines and "> " lines are not printed. The passage has no title.
+function readWordList(lines, result, state) {
+  const seen = new Set();
+  let paragraph = 0;
+  let newWord = false;      // a word line came after the last sentence
+  let words = 0;
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (line.startsWith('#')) {
+      // In a word list every "#" line is a lesson name ("# Bài 12"), never a title. Its
+      // "# total" counts words, not sentences, so it is not kept.
+      const more = line.match(CONTINUE_LINE);
+      if (more) result.continueFrom = Number(more[1]);
+      else if (TOTAL_LINE.test(line)) result.continueFrom = null;
+      else if (NOTHING_LINE.test(line)) result.nothing = line.match(NOTHING_LINE)[1].trim() || 'no reason given';
+      else {
+        const name = line.replace(/^#+/, '').split('|')[0].replace(/\s+/g, ' ').trim();
+        if (name) state.names.push(name);
+      }
+      continue;
+    }
+    if (isExampleLine(line)) {
+      if (!words) continue;   // a sentence with no word above it
+      const { text: rest, unsure } = flagOf(line.replace(/^=\s*/, ''));
+      const columns = rest.split('|').map(c => c.trim());
+      const at = columns.findIndex(c => CHINESE_CHAR.test(c));
+      const { text, dropped } = sentenceText(columns[at]);
+      if (seen.has(text)) {
+        state.repeated++;
+        continue;
+      }
+      seen.add(text);
+      if (newWord || !paragraph) paragraph++;
+      newWord = false;
+      result.sentences.push({
+        paragraph, text, pinyin: cleanText(columns[at + 1]), meaning: cleanText(columns.slice(at + 2).join('; ')),
+        unsure, dropped,
+      });
+      continue;
+    }
+    if (line.startsWith('>')) continue;   // a part: its sentences stay in its word's paragraph
+    if (CHINESE_CHAR.test(line)) {
+      words++;
+      newWord = true;
+    }
+  }
+  result.fromWordList = true;
 }
 
 // " ?" at the end of a line is the AI's "not sure" mark. Only after a space or "|": a "?" right

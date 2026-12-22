@@ -1,0 +1,14 @@
+# Settings for GitHub Pages. The files and folders listed here stay in the repository, but GitHub
+# does not publish them at https://johnbui765.github.io/CHINESE-HANDWRITING-PRACTICE-1/.
+exclude:
+  - README.md
+  - CLAUDE.md
+  - package.json
+  - package-lock.json
+  - docs/
+  - fonts/source/
+  - node_modules/
+  - reference/
+  - samples/
+  - tests/
+  - tools/

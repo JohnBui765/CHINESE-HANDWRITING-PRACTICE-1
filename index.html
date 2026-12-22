@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow, noai, noimageai">
+  <meta name="tdm-reservation" content="1">
+  <!-- © 2026 JohnBui765. All rights reserved. Do not copy, republish or use for AI training. See LICENSE. -->
+  <title>Hanzi Grid</title>
+  <meta name="description" content="Make Chinese handwriting practice sheets (田字格) as PDF, offline.">
+  <meta name="theme-color" content="#8c2a1c">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="app.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <h1>Hanzi Grid <span lang="zh">田字格</span></h1>
+    <nav class="tabs" role="tablist">
+      <button type="button" role="tab" id="tab-words" aria-controls="panel-words" aria-selected="true">1 · Words</button>
+      <button type="button" role="tab" id="tab-sheet" aria-controls="panel-sheet" aria-selected="false">2 · Sheet</button>
+      <button type="button" role="tab" id="tab-passage" aria-controls="panel-passage" aria-selected="false">3 · Passage <span lang="zh">稿纸</span></button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- Tab 1: get the list and check it -->
+    <section id="panel-words" role="tabpanel" aria-labelledby="tab-words">
+      <div class="card">
+        <h2>Add words</h2>
+        <label for="paste">Paste an AI reply, a lesson list or any text</label>
+        <textarea id="paste" rows="6" placeholder="# Bài 5&#10;女朋友 | nǚ péngyou | girlfriend&#10;> 友 | yǒu → you | friend&#10;哪"></textarea>
+        <details id="second">
+          <summary>Compare with a second AI's reply</summary>
+          <label for="paste2">Paste the second AI's reply here</label>
+          <textarea id="paste2" rows="5"></textarea>
+        </details>
+        <div class="buttons">
+          <button type="button" id="read-paste" class="primary">Read text</button>
+          <button type="button" id="open-file">Open file…</button>
+          <button type="button" id="copy-prompt">Copy AI prompt: words + characters</button>
+          <button type="button" id="copy-sentence-prompt">Copy AI prompt: sentences</button>
+        </div>
+        <input id="file-input" type="file" hidden
+          accept=".txt,.docx,.pdf,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/*">
+        <div id="prompt-box" class="prompt-box" hidden>
+          <p>Copying did not work. Select the prompt and copy it by hand:</p>
+          <textarea id="prompt-text" rows="8" readonly></textarea>
+          <button type="button" id="select-prompt">Select all</button>
+        </div>
+        <p id="message" class="message" role="status" aria-live="polite"></p>
+      </div>
+
+      <div class="card">
+        <div class="list-head">
+          <label for="list-name">List name</label>
+          <input id="list-name" type="text" autocomplete="off">
+        </div>
+        <div id="notices"></div>
+        <ol id="list" class="word-list"></ol>
+        <p id="empty" class="hint">No words yet. Paste text or open a file above.</p>
+        <form id="add-form" class="add-form">
+          <label for="add-word" class="visually-hidden">Add a word</label>
+          <input id="add-word" type="text" lang="zh" placeholder="Add a word, e.g. 朋友" autocomplete="off">
+          <button type="submit">Add</button>
+        </form>
+        <div class="buttons">
+          <button type="button" id="split-all">Split all into characters</button>
+          <button type="button" id="copy-pinyin-prompt">Copy AI prompt: pinyin, part of speech &amp; meaning</button>
+        </div>
+        <details id="pos-key" class="pos-key">
+          <summary>Parts of speech · 词性 cíxìng</summary>
+          <table id="pos-table"></table>
+        </details>
+        <div class="buttons">
+          <button type="button" id="copy-example-prompt">Copy AI prompt: example sentences</button>
+        </div>
+        <p id="example-settings" class="hint"></p>
+        <p id="list-message" class="message" role="status" aria-live="polite"></p>
+        <div class="buttons">
+          <button type="button" id="save-list">Save list</button>
+          <button type="button" id="clear-list" class="quiet">Clear list</button>
+          <button type="button" id="to-sheet" class="primary">Next: make sheet →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 2: make the PDF -->
+    <section id="panel-sheet" role="tabpanel" aria-labelledby="tab-sheet" hidden>
+      <div class="card">
+        <h2>Make sheet</h2>
+        <p id="sheet-summary"></p>
+        <p id="example-note" class="hint"></p>
+        <fieldset id="kai-font">
+          <legend>Handwriting font</legend>
+          <label class="choice"><input type="radio" name="kai-font" value="kaiti">
+            <span><b>KaiTi</b> — Windows’ own, read from this computer (Chrome or Edge)</span></label>
+          <label class="choice"><input type="radio" name="kai-font" value="ukai">
+            <span><b>UKai (backup)</b> — comes with the app, works on every device</span></label>
+          <button type="button" id="allow-kaiti" hidden>Allow KaiTi</button>
+          <p id="kai-font-status" class="hint" role="status" aria-live="polite"></p>
+        </fieldset>
+        <fieldset>
+          <legend>Sheet type</legend>
+          <label class="choice"><input type="radio" name="sheet-type" value="grid">
+            <span><b>Grid sheet</b> — each word, then empty rows to copy it</span></label>
+          <label class="choice"><input type="radio" name="sheet-type" value="practice">
+            <span><b>Practice sheet</b> — model list, side B only, mixed rounds</span></label>
+          <label class="choice"><input type="radio" name="sheet-type" value="sentences">
+            <span><b>Sentence sheet</b> — each sentence with its phrase above it, then empty rows to copy it</span></label>
+        </fieldset>
+
+        <div id="grid-options">
+          <fieldset>
+            <legend>Box size</legend>
+            <label class="choice"><input type="radio" name="box-size" value="small">
+              <span><b>Small boxes</b> — 10 mm, 18 columns, no pinyin</span></label>
+            <label class="choice"><input type="radio" name="box-size" value="large">
+              <span><b>Large boxes</b> — 15 mm, 12 columns, with pinyin, meaning and short example sentences</span></label>
+          </fieldset>
+          <div class="setting">
+            <label for="default-rows">Empty rows for new words</label>
+            <input id="default-rows" type="number" min="0" max="24" inputmode="numeric">
+            <button type="button" id="rows-all" class="quiet">Use for all words</button>
+          </div>
+        </div>
+
+        <div id="practice-options" hidden>
+          <fieldset>
+            <legend>Box size</legend>
+            <label class="choice"><input type="radio" name="practice-box" value="14">
+              <span><b>14 mm</b> — like the sample</span></label>
+            <label class="choice"><input type="radio" name="practice-box" value="12">
+              <span><b>12 mm</b> — smaller, saves paper</span></label>
+            <label class="choice"><input type="radio" name="practice-box" value="10">
+              <span><b>10 mm</b> — smallest, saves the most paper</span></label>
+          </fieldset>
+          <div class="setting">
+            <label for="rounds">Mixed rounds (1–5)</label>
+            <input id="rounds" type="number" min="1" max="5" inputmode="numeric">
+          </div>
+          <div id="missing"></div>
+        </div>
+
+        <div id="sentence-options" hidden>
+          <fieldset>
+            <legend>Box size</legend>
+            <label class="choice"><input type="radio" name="sentence-box" value="15">
+              <span><b>15 mm</b> — 12 boxes per row, the biggest</span></label>
+            <label class="choice"><input type="radio" name="sentence-box" value="12">
+              <span><b>12 mm</b> — 15 per row, best for long sentences</span></label>
+            <label class="choice"><input type="radio" name="sentence-box" value="10">
+              <span><b>10 mm</b> — 18 per row, saves the most paper</span></label>
+          </fieldset>
+          <fieldset>
+            <legend>Length of each sentence</legend>
+            <label class="choice"><input type="radio" name="example-lines" value="1">
+              <span><b>1 line</b> — every sentence fits one row of boxes</span></label>
+            <label class="choice"><input type="radio" name="example-lines" value="2">
+              <span><b>2 lines</b> — longer sentences that fill two rows</span></label>
+          </fieldset>
+          <div class="setting">
+            <label for="sentence-copies">Copies of each sentence (1–6)</label>
+            <input id="sentence-copies" type="number" min="1" max="6" inputmode="numeric">
+          </div>
+          <div class="setting">
+            <label for="example-count">Example sentences per phrase</label>
+            <select id="example-count">
+              <option value="1">1</option>
+              <option value="2">2</option>
+              <option value="3">3</option>
+            </select>
+            <label for="example-level">at level</label>
+            <select id="example-level">
+              <option value="1">HSK 1</option>
+              <option value="2">HSK 2</option>
+              <option value="3">HSK 3</option>
+              <option value="4">HSK 4</option>
+              <option value="5">HSK 5</option>
+              <option value="6">HSK 6</option>
+            </select>
+          </div>
+          <div class="buttons">
+            <button type="button" id="copy-example-prompt-2">Copy AI prompt: example sentences</button>
+          </div>
+          <p id="sentence-message" class="message" role="status" aria-live="polite"></p>
+          <div id="no-sentence"></div>
+        </div>
+        <div id="no-part-of-speech"></div>
+        <div class="buttons">
+          <button type="button" id="make-pdf" class="primary">Make PDF</button>
+          <button type="button" id="save-pdf" class="primary" hidden>Save PDF</button>
+        </div>
+        <p id="progress" class="message" role="status" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <!-- Tab 3: a passage on 稿纸 composition paper (js/passage-tab.js, docs/passage-tab.md) -->
+    <section id="panel-passage" role="tabpanel" aria-labelledby="tab-passage" hidden>
+      <div class="card">
+        <h2>Get a passage</h2>
+        <label for="passage-paste">Paste the AI's reply (or any Chinese text)</label>
+        <textarea id="passage-paste" rows="7" lang="zh" placeholder="# 我的小猫 | Wǒ de xiǎo māo | My little cat&#10;1 | 我养了一只小猫。 | Wǒ yǎng le yì zhī xiǎo māo. | I have a little cat."></textarea>
+        <div class="buttons">
+          <button type="button" id="passage-read" class="primary">Read text</button>
+          <button type="button" id="passage-open">Open file…</button>
+          <button type="button" id="passage-copy-write">Copy AI prompt: write a passage</button>
+          <button type="button" id="passage-copy-copy">Copy AI prompt: copy a passage</button>
+        </div>
+        <input id="passage-file" type="file" hidden
+          accept=".txt,.docx,.pdf,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/*">
+        <div class="setting passage-prompt-settings">
+          <label for="passage-level">Write prompt: level</label>
+          <select id="passage-level">
+            <option value="1">HSK 1</option>
+            <option value="2">HSK 2</option>
+            <option value="3">HSK 3</option>
+            <option value="4">HSK 4</option>
+            <option value="5">HSK 5</option>
+            <option value="6">HSK 6</option>
+          </select>
+          <label for="passage-length">length</label>
+          <select id="passage-length">
+            <option value="100">about 100 boxes</option>
+            <option value="150">about 150 boxes</option>
+            <option value="200">about 200 boxes</option>
+            <option value="300">about 300 boxes</option>
+          </select>
+          <label for="passage-topic">topic</label>
+          <input id="passage-topic" type="text" autocomplete="off" placeholder="optional, e.g. 我的房间 or “my room”">
+        </div>
+        <div id="passage-prompt-box" class="prompt-box" hidden>
+          <p>Copying did not work. Select the prompt and copy it by hand:</p>
+          <textarea id="passage-prompt-text" rows="8" readonly></textarea>
+          <button type="button" id="passage-select-prompt">Select all</button>
+        </div>
+        <p id="passage-message" class="message" role="status" aria-live="polite"></p>
+      </div>
+
+      <div class="card">
+        <h2>Check the passage</h2>
+        <div class="list-head">
+          <label for="passage-name">Name</label>
+          <input id="passage-name" type="text" autocomplete="off">
+        </div>
+        <p id="passage-summary"></p>
+        <div id="passage-notices"></div>
+        <ol id="passage-list" class="word-list"></ol>
+        <p id="passage-empty" class="hint">No passage yet. Paste the AI's reply or open a file above.</p>
+        <div class="buttons">
+          <button type="button" id="passage-save">Save passage</button>
+          <button type="button" id="passage-clear" class="quiet">Clear passage</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Make PDF</h2>
+        <fieldset>
+          <legend>Box size</legend>
+          <label class="choice"><input type="radio" name="passage-box" value="10">
+            <span><b>10 mm</b> — 18 per row, best for writing pinyin</span></label>
+          <label class="choice"><input type="radio" name="passage-box" value="12">
+            <span><b>12 mm</b> — 15 per row, roomy</span></label>
+          <label class="choice"><input type="radio" name="passage-box" value="8.5">
+            <span><b>8.5 mm</b> — 20 per row, like the guide; tight for handwritten pinyin</span></label>
+        </fieldset>
+        <fieldset>
+          <legend>Colours</legend>
+          <label class="choice"><input type="radio" name="passage-colour" value="colour">
+            <span><b>Colour</b> — like the guide</span></label>
+          <label class="choice"><input type="radio" name="passage-colour" value="bw">
+            <span><b>Black &amp; white</b> — for a black-and-white printer</span></label>
+        </fieldset>
+        <fieldset>
+          <legend>Parts</legend>
+          <label class="choice"><input type="checkbox" id="passage-part-practice">
+            <span><span lang="zh">写拼音</span> xiě pīnyīn · Pinyin practice</span></label>
+          <label class="choice"><input type="checkbox" id="passage-part-key">
+            <span><span lang="zh">答案</span> dá'àn · Answer key</span></label>
+          <p id="passage-key-note" class="hint"></p>
+        </fieldset>
+        <p id="passage-font" class="hint"></p>
+        <div class="buttons">
+          <button type="button" id="passage-make" class="primary">Make PDF</button>
+          <button type="button" id="passage-save-pdf" class="primary" hidden>Save PDF</button>
+        </div>
+        <p id="passage-progress" class="message" role="status" aria-live="polite"></p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    Works offline. Row 1 of each word is KaiTi 楷体 (handwriting), row 2 is print 黑体 (screen).
+  </footer>
+</body>
+</html>

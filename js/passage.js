@@ -3,7 +3,7 @@
 // The full spec is docs/passage-tab.md.
 //
 // This file has no browser APIs, so Node tests can check it directly. It holds:
-//   readPassage    reading the AI's reply, a word list or plain text  (spec §7)
+//   readPassage    reading the AI's reply, plain text or a word list  (spec §7)
 //   toPassageText  writing it back in the same format
 //   passagePrompt  filling in the numbers of prompts/passage-write.txt (§6)
 //   alignPinyin    one pinyin syllable per box, for the answer key   (§11.2)
@@ -17,18 +17,20 @@
 //   sentences,     // [{ paragraph, text, pinyin, meaning, unsure, dropped: ['2', 'a'] }]
 //   total,         // the "# total" number, or null
 //   plain,         // true when read as plain text (no pinyin, no English)
-//   fromWordList,  // true when the sentences are a word list's example sentences ("= " lines)
+//   fromWordList,  // true for a word list (the second way: every line its own row); its sentences
+//                  // also have kind ('word', 'example', 'part') and indent (2 or 4 boxes)
 //   continueFrom,  // N of "# continue from paragraph N" (the answer is not finished), else null
 //   nothing,       // the reason of "# nothing to copy: …", else ''
 //   echoedExample, // true when the text only repeats the prompt or its example
-//   wordList,      // true when the text looks like a word list without example sentences (for tab 1)
+//   wordList,      // true when a reply in the passage format looks like a word list (for tab 1)
 //   notices,       // [text]: shown once at the top of the check list
 // }
 
 import {
   normalize, splitLines, codeBlock, takeQuestionMark, stripLineDecoration, boxText, chineseChars,
-  EXAMPLE_MARK, CHINESE_CHAR, PUNCTUATION,
+  EXAMPLE_MARK, CHINESE_CHAR, PUNCTUATION, splitArrow,
 } from './extract.js';
+import { readPartOfSpeech, isPartOfSpeechAbbreviation } from './parts-of-speech.js';
 import { splitPinyin } from './pinyin.js';
 import { MM, PAGE_HEIGHT } from './layout.js';
 
@@ -78,14 +80,11 @@ export function readPassage(text, fallbackName = '') {
     result.name = fallbackName || 'Untitled';
     return result;
   }
-  const lines = codeBlock(all, line => isSentenceLine(line) || isExampleLine(line));
-  const state = { names: [], titleRemovedMark: false, secondPassage: false, repeated: 0 };
-  const list = wordListKind(lines);
-  if (list === 'examples') {
-    // A word list with example sentences: the passage is its "= " lines (spec §7).
+  const lines = codeBlock(all, line => isSentenceLine(line) || isExampleLine(line) || isPartLine(line));
+  const state = { names: [], titleRemovedMark: false, secondPassage: false };
+  if (isWordList(lines)) {
+    // The second way: a word list, one row per line (spec §7).
     readWordList(lines, result, state);
-  } else if (list === 'words') {
-    result.wordList = true;
   } else if (lines.some(isSentenceLine)) {
     readColumns(lines, result, state);
   } else {
@@ -98,8 +97,7 @@ export function readPassage(text, fallbackName = '') {
   if (state.titleRemovedMark) result.notices.push('The title\u2019s full stop was removed (a title has none).');
   if (state.secondPassage) result.notices.push('The text has a second title: only the first passage is used.');
   if (result.fromWordList) {
-    result.notices.push(`Read as a word list: its ${result.sentences.length} example sentence(s), one paragraph per word.` +
-      (state.repeated ? ` ${state.repeated} repeated sentence(s) were left out.` : ''));
+    result.notices.push(`Read as a word list: ${result.sentences.length} line(s), each on its own row with its own pinyin.`);
   }
   if (result.total !== null && result.total !== result.sentences.length) {
     result.notices.push(`The AI says ${result.total} sentence(s), but ${result.sentences.length} were read.`);
@@ -193,57 +191,59 @@ function readColumns(lines, result, state) {
   if (result.sentences.length && !result.sentences.some(s => s.pinyin || s.meaning)) result.plain = true;
 }
 
-// ---- A word list (tab 1's lesson format, or its AI reply) ----
+// ---- A word list (tab 1's lesson format, or its AI reply): the second way to show a text ----
 //   # Bài 12
 //   天气 | tiānqì | weather
 //   = 今天天气怎么样？ | Jīntiān tiānqì zěnmeyàng? | How's the weather today?
-//   > 天 | tiān | day; sky
-//   = 我们在中国玩了三天。 | Wǒmen zài Zhōngguó wán le sān tiān. | We spent three days in China.
+//   > 有 | yǒu → yóu | to have
+// Every line of the list is its own row, in the file's order, with its own pinyin and English
+// (spec §7). A word starts after 2 indent boxes; its "= " sentences and "> " parts after 4.
+const WORD_INDENT = 2;
+const UNDER_INDENT = 4;
+
 // A "= " line is an example sentence of the line above it; "=>" and "==" lines are not.
 function isExampleLine(line) {
   const s = String(line).trim();
   return /^=(?![=>])/.test(s) && CHINESE_CHAR.test(s);
 }
 
+// A "> " line (or ">> "): a part of the line above it.
+function isPartLine(line) {
+  const s = String(line).trim();
+  return s.startsWith('>') && CHINESE_CHAR.test(s);
+}
+
 // A line of a word: Chinese in its first column with Chinese, and no punctuation there (a
-// word, not a sentence). "> " lines (parts), "= " lines and "#" lines are not word lines.
+// word, not a sentence).
 function isWordLine(line) {
   const s = String(line).trim();
-  if (!s || s.startsWith('#') || s.startsWith('>') || isExampleLine(s) || !CHINESE_CHAR.test(s)) return false;
+  if (!s || s.startsWith('#') || isPartLine(s) || isExampleLine(s) || !CHINESE_CHAR.test(s)) return false;
   const columns = stripLineDecoration(flagOf(s).text).split('|');
   const word = sentenceText(columns.find(c => CHINESE_CHAR.test(c))).text;
   return !/[。，、！？：；…—]/.test(word);
 }
 
-// 'examples' for a word list with example sentences, 'words' for one without (the old "paste
-// it on tab 1" case, when it has "|" columns), '' for a passage or plain text. A word list is a
-// text where most lines with Chinese (other than "> ", "= " and "#" lines) are word lines.
-function wordListKind(lines) {
-  const chinese = lines.filter(l => {
-    const s = l.trim();
-    return CHINESE_CHAR.test(s) && !s.startsWith('#') && !s.startsWith('>') && !isExampleLine(s);
-  });
+// True for a word list: a text with "|" columns and "= " or "> " lines, or one where most
+// lines with Chinese are "word | pinyin | meaning" lines (a tab-1 reply or saved list). A
+// passage reply has neither; a column of bare words without "|" stays plain text.
+function isWordList(lines) {
+  if (lines.some(l => isExampleLine(l) || isPartLine(l)) && lines.some(l => l.includes('|'))) return true;
+  const chinese = lines.filter(l => CHINESE_CHAR.test(l) && !l.trim().startsWith('#'));
   const words = chinese.filter(isWordLine);
-  if (!words.length || words.length * 2 <= chinese.length) return '';
-  if (lines.some(isExampleLine)) return 'examples';
-  // Without "= " lines only a list with "|" columns counts (a column of bare words is plain text).
-  return words.length >= 2 && words.filter(l => l.includes('|')).length * 2 > words.length ? 'words' : '';
+  return words.length >= 2 && words.length * 2 > chinese.length && words.filter(l => l.includes('|')).length * 2 > words.length;
 }
 
-// Every "= " line in order, once (a repeated sentence keeps its first place). One paragraph per
-// word: its own sentences and those of its "> " parts. A word whose sentences are all repeats
-// adds no paragraph. Word lines and "> " lines are not printed. The passage has no title.
+// Every line with Chinese, in order, repeats kept: one paragraph each, so each starts a row.
+// A line keeps its kind ('word', 'example' or 'part') and its indent. Its pinyin is the one as
+// said ("yǒu → yóu" gives yóu); a part of speech column ("n.") is not part of the English.
 function readWordList(lines, result, state) {
-  const seen = new Set();
   let paragraph = 0;
-  let newWord = false;      // a word line came after the last sentence
-  let words = 0;
   for (const raw of lines) {
     const line = raw.trim();
     if (!line) continue;
     if (line.startsWith('#')) {
       // In a word list every "#" line is a lesson name ("# Bài 12"), never a title. Its
-      // "# total" counts words, not sentences, so it is not kept.
+      // "# total" counts words, not lines, so it is not kept.
       const more = line.match(CONTINUE_LINE);
       if (more) result.continueFrom = Number(more[1]);
       else if (TOTAL_LINE.test(line)) result.continueFrom = null;
@@ -254,32 +254,38 @@ function readWordList(lines, result, state) {
       }
       continue;
     }
-    if (isExampleLine(line)) {
-      if (!words) continue;   // a sentence with no word above it
-      const { text: rest, unsure } = flagOf(line.replace(/^=\s*/, ''));
-      const columns = rest.split('|').map(c => c.trim());
-      const at = columns.findIndex(c => CHINESE_CHAR.test(c));
-      const { text, dropped } = sentenceText(columns[at]);
-      if (seen.has(text)) {
-        state.repeated++;
-        continue;
-      }
-      seen.add(text);
-      if (newWord || !paragraph) paragraph++;
-      newWord = false;
-      result.sentences.push({
-        paragraph, text, pinyin: cleanText(columns[at + 1]), meaning: cleanText(columns.slice(at + 2).join('; ')),
-        unsure, dropped,
-      });
-      continue;
+    // No Chinese, or a "=>" / "==" line (not a sentence of the list): not a row.
+    if (!CHINESE_CHAR.test(line) || (line.startsWith('=') && !isExampleLine(line))) continue;
+    const kind = isExampleLine(line) ? 'example' : isPartLine(line) ? 'part' : 'word';
+    const { text: rest, unsure } = flagOf(kind === 'word' ? line : line.replace(/^(=|>+)\s*/, ''));
+    const columns = stripLineDecoration(rest).split('|').map(c => c.trim());
+    const at = columns.findIndex(c => CHINESE_CHAR.test(c));
+    const { text, dropped } = sentenceText(kind === 'example' ? columns[at] : boxText(columns[at]));
+    const { pinyin, said } = splitArrow(cleanText(columns[at + 1]));
+    let english = columns.slice(at + 2);
+    if (english.length && readPartOfSpeech(english[0]) !== null && (english.length > 1 || isPartOfSpeechAbbreviation(english[0]))) {
+      english = english.slice(1);
     }
-    if (line.startsWith('>')) continue;   // a part: its sentences stay in its word's paragraph
-    if (CHINESE_CHAR.test(line)) {
-      words++;
-      newWord = true;
-    }
+    paragraph++;
+    result.sentences.push({
+      paragraph, text, pinyin: said || pinyin, meaning: cleanText(english.join('; ')), unsure, dropped,
+      kind, indent: kind === 'word' ? WORD_INDENT : UNDER_INDENT,
+    });
   }
   result.fromWordList = true;
+}
+
+// A word list written back in its own format, so reading it again gives the same rows.
+function toWordListText(passage, column) {
+  const out = [];
+  if (passage.name && passage.name !== 'Untitled') out.push(`# ${column(passage.name)}`);
+  for (const s of passage.sentences || []) {
+    const mark = s.kind === 'example' ? '= ' : s.kind === 'part' ? '> ' : '';
+    // A "= " line always keeps a "|" (without one it would not be read as a sentence of the list).
+    const line = `${mark}${s.text} | ${column(s.pinyin)} | ${column(s.meaning)}`.replace(/[ |]+$/, '');
+    out.push((line.includes('|') ? line : `${line} |`) + (s.unsure ? ' ?' : ''));
+  }
+  return out.join('\n') + '\n';
 }
 
 // " ?" at the end of a line is the AI's "not sure" mark. Only after a space or "|": a "?" right
@@ -362,6 +368,7 @@ export function isPassageExample(passage) {
 // it again gives the same passage.
 export function toPassageText(passage) {
   const column = text => String(text ?? '').replace(/\|/g, '/').replace(/\s+/g, ' ').trim();
+  if (passage.fromWordList) return toWordListText(passage, column);
   const out = [];
   if (passage.title) {
     out.push(`# ${[passage.title.text, column(passage.title.pinyin), column(passage.title.meaning)].join(' | ').replace(/[ |]+$/, '')}`);
@@ -447,6 +454,8 @@ export function pinyinComplete(text, pinyin) {
 // clause: 这儿 "zhèr", 一点儿 "yìdiǎnr". The 儿 of an r-ending gets "r" (the owner's decision),
 // also at the end of a clause (在那儿 zài nàr: zài nà r). 女儿 nǚ'ér keeps "ér".
 function alignClause(chars, pinyin) {
+  // 儿 on its own as an r-ending (a word list's "> 儿 | ér → r"): "r".
+  if (chars === '儿' && /^r$/i.test(String(pinyin).trim())) return ['r'];
   const words = pinyinWords(pinyin);
   const syllables = splitPinyin(pinyin, chars);
   if (syllables) {
@@ -517,10 +526,12 @@ export function passageRows(passage, columns) {
       }
     }
   }
-  // The paragraphs: each starts a new row with 2 indent boxes; the text runs on.
+  // The paragraphs: each starts a new row with 2 indent boxes (a word list's lines: 2 or 4); the
+  // text runs on.
   for (const paragraph of paragraphsOf(passage)) {
     const tokens = paragraph.flatMap(({ s, text }) => [...text].map((ch, i) => ({ ch, ref: { s, i } })));
-    let row = [indentCell(), indentCell()];
+    // 2 indent boxes; a word list's "= " and "> " lines get 4 (§7).
+    let row = Array.from({ length: Math.min(paragraph[0].indent || 2, columns - 1) }, indentCell);
     const finish = () => {
       while (row.length < columns) row.push(emptyCell());
       rows.push({ title: false, cells: row });
@@ -572,7 +583,7 @@ function paragraphsOf(passage) {
     if (!sentence.text) return;
     if (last === null || sentence.paragraph !== last) groups.push([]);
     last = sentence.paragraph;
-    groups[groups.length - 1].push({ s, text: sentence.text });
+    groups[groups.length - 1].push({ s, text: sentence.text, indent: sentence.indent });
   });
   return groups;
 }
@@ -634,7 +645,9 @@ function fromTop(mm) {
 export function layoutPassage(passage, options = {}) {
   const g = passageGeometry(options.box);
   const mode = options.colour === 'bw' ? 'bw' : 'colour';
-  const colours = COLOURS[mode];
+  let colours = COLOURS[mode];
+  // A word list's lines have 2 or 4 indent boxes.
+  if (passage.fromWordList) colours = { ...colours, legend: colours.legend.replace('2-box indent', 'indent (2 boxes for a word, 4 under it)') };
   const parts = options.parts || { practice: true, key: true };
   const rows = passageRows(passage, g.columns);
   const syllables = boxSyllables(passage);
@@ -766,7 +779,8 @@ function addSentenceList(pages, lastPage, passage, g, colours) {
     const lines = [{ text: `${k + 1}. ${s.text}`, size: 11, color: BLACK, x: left }];
     if (s.pinyin) lines.push({ text: s.pinyin, size: 10, color: colours.pinyin, x: left + indent });
     if (s.meaning) lines.push({ text: `- ${s.meaning}`, size: 10, color: GREY_TEXT, x: left + indent });
-    const newParagraph = k > 0 && s.paragraph !== passage.sentences[k - 1].paragraph;
+    // In a word list each line is a paragraph: only a word starts a new group there.
+    const newParagraph = k > 0 && (passage.fromWordList ? s.kind === 'word' : s.paragraph !== passage.sentences[k - 1].paragraph);
     return { lines, gap: k === 0 ? 0 : 2.5 + (newParagraph ? 4 : 0) };
   });
   const LINE = 5;               // mm between the lines of a sentence

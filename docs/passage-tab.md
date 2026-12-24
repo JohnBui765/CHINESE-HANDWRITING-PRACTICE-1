@@ -285,21 +285,29 @@ code-block finder, the ` ?` flag reading, `EXAMPLE_MARK`). Don't copy its code.
   format where no sentence has pinyin or English is treated as plain too (one notice instead of
   a "No pinyin and no English" warning on every row), so a saved plain text reads back the same. A first line of at most 20 boxes with no end mark (。！？) is the title. The key
   needs pinyin, so it is off.
-- A **word list** (tab 1's lesson format or its AI reply: most lines with Chinese, other than
-  `> `, `= ` and `#` lines, have no punctuation in their Chinese column) **with example
-  sentences** (`= ` lines) is read as a passage of those sentences (built December 2026, the
-  owner's decision): every `= ` line in order, with its pinyin and English (` ?` is the flag);
-  a repeated sentence only once (its first place); one paragraph per word, holding its own
-  sentences and those of its `> ` parts (a word whose sentences are all repeats adds none). Word
-  lines and `> ` lines are not printed. Every `#` line is a lesson name (the first one is the
-  passage's name; never a title, so a second `#` line is not a second passage), and its
-  `# total` is ignored (it counts words). A notice says "Read as a word list: its N example
-  sentence(s), one paragraph per word. M repeated sentence(s) were left out." `fromWordList`
-  is true. Bài 12 (`tests/fixtures/bai12_wordlist.txt`): 29 `= ` lines, 24 sentences, 20
-  paragraphs.
-- A word list **without** `= ` lines (and with `|` columns, like a tab-1 reply): "This looks like
-  a word list without example sentences (“= ” lines), so there is nothing to lay out. Paste it
-  on tab 1." (`wordList`). A column of bare words with no `|` stays plain text.
+- A **word list** (tab 1's lesson format or its AI reply) is shown **the second way** (built
+  December 2026, the owner's decision; a passage and plain text are the first way, unchanged).
+  It is a word list when it has `|` columns and `= ` or `> ` lines, or when most lines with
+  Chinese are `word | pinyin | meaning` lines (no punctuation in the Chinese column; a column
+  of bare words without `|` stays plain text).
+  - **Every line with Chinese is its own row**, in the file's order, repeats kept: the word,
+    its `= ` example sentences and its `> ` / `>> ` parts. Each line is a paragraph of its own,
+    so each starts a new row. A word gets 2 indent boxes, a `= ` or `> ` line 4 (in black and
+    white, hatched; the legend says so).
+  - Each line keeps its **own pinyin** (the pinyin as said: `yǒu → yóu` gives yóu, `ér → r`
+    gives r, and a lone 儿 with `r` is aligned as `r`) and its **own English**. A part-of-speech
+    column (`n.`) is left out of the English. Only the Chinese column goes in the boxes, so
+    "day; sky" never becomes 天；.
+  - Every `#` line is a lesson name (the first is the passage's name; never a title, so a
+    second `#` line is not a second passage). `# total` is ignored (it counts words).
+    `=>` and `==` lines are not rows.
+  - The sentences carry `kind` ('word', 'example', 'part') and `indent` (2 or 4);
+    `fromWordList` is true; the notice "Read as a word list: N line(s), each on its own row
+    with its own pinyin." `toPassageText` writes it back in the word-list format, so a kept
+    passage reads back the same. The answer key's sentence list starts a new group at each word.
+  - Bài 12 (`tests/fixtures/bai12_wordlist.txt`): 73 rows, every line's pinyin aligned.
+- A reply in the passage format whose lines mostly have no punctuation (a word list that the
+  word-list test missed): "This looks like a word list: paste it on tab 1." (`wordList`).
 
 ```js
 PassageResult = {
@@ -308,8 +316,8 @@ PassageResult = {
   sentences,     // [{ paragraph: 1|2…, text, pinyin, meaning, unsure, dropped: ['2', 'a'] }]
   total,         // the `# total` number, or null
   plain,         // true when read as plain text
-  fromWordList,  // true when the sentences are a word list's `= ` lines
-  wordList,      // true for a word list without `= ` lines (nothing to lay out)
+  fromWordList,  // true for a word list (the second way: one row per line, kind and indent)
+  wordList,      // true for a passage-format reply that looks like a word list
   continueFrom, nothing, echoedExample,
   notices,       // [text]
 }

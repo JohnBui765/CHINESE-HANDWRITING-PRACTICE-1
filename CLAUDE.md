@@ -208,7 +208,8 @@ phone screen (one column, big touch targets) and on a PC.
 
 **Tab 3 in short** (details in `docs/passage-tab.md`): paste the AI's reply (two prompts: write
 a passage at HSK 1–6 of about 100–300 boxes; copy a textbook text), any Chinese text, or a
-word list with example sentences (its `= ` lines become the passage, one paragraph per word), or
+word list (shown the second way: every line of the file is its own row, in order, with its own
+pinyin and English; a word after 2 indent boxes, its `= ` and `> ` lines after 4), or
 open a file → a check list (title, then each sentence by paragraph, with warnings and errors) → Make PDF
 with box size 10 / 12 / 8.5 mm, colour or black & white, and the parts 写拼音 (pinyin practice)
 and 答案 (answer key). File `<name>_gaozhi.pdf`. The passage is kept in localStorage. The

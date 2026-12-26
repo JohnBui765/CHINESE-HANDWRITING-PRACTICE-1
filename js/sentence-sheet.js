@@ -5,7 +5,7 @@
 //   请问   qǐngwèn   - excuse me; may I ask         label: the phrase in KaiTi, then its pinyin
 //   ┌────┬────┬────┬────┬ … ┐                      and meaning in the print font
 //   │ 请 │ 问 │ ， │ 您 │   │   KaiTi row (the phrase black, the rest grey)
-//   │ 请 │ 问 │ ， │ 您 │   │   print row (a long sentence: KaiTi row, print row, KaiTi row, …)
+//   │ 请 │ 问 │ ， │ 您 │   │   print row, the same grey (a long sentence: KaiTi row, print row, KaiTi row, …)
 //   │    │    │    │    │   │   copies: empty rows, one line of the sentence for each copy
 //   └────┴────┴────┴────┴ … ┘
 //   Qǐngwèn, nín shì Zhōngguó rén ma?   - Excuse me, are you Chinese?
@@ -42,9 +42,9 @@ const PHRASE_SIZE = 18;         // pt, the phrase in KaiTi (it reaches 5.35 mm a
 const LABEL_SIZE = 12;          // pt, its pinyin and meaning
 const TEXT_SIZE = 10;           // pt, the sentence's pinyin and English under the grid
 const BLACK = '#000000';
-// The owner's decision: in the KaiTi row the phrase stays black and the rest of the sentence
-// (its other characters and its punctuation) is 70% grey, so the phrase stands out without a
-// line through its strokes. The print row stays black.
+// The owner's decision: in the KaiTi row and the print row the phrase stays black and the rest
+// of the sentence (its other characters and its punctuation) is 70% grey, so the phrase stands
+// out without a line through its strokes.
 export const OTHER_CHARS_GREY = '#4d4d4d';
 
 const STYLE = {
@@ -80,7 +80,7 @@ function phraseRange(text, word) {
 
 // The sentences of the sheet: every different sentence of the list, once, in list order:
 //   - every example sentence ("= " line) whose Print tick is on, with the entry it was written for as its phrase
-//     (with its pinyin and meaning; in the KaiTi row it stays black and the rest is grey);
+//     (with its pinyin and meaning; in both rows it stays black and the rest is grey);
 //   - every sentence of the list (from "Copy AI prompt: sentences"), with its chunks (the
 //     "> " lines under it) as its phrases, in KaiTi only: a sentence has many chunks, and
 //     their pinyin and meanings would make the label too small to read (the sentence's own
@@ -354,22 +354,24 @@ function newPage() {
   return { crosses: [], chars: [], grid: [], marks: [], texts: [] };
 }
 
-// The KaiTi row of a sentence with a phrase in it: every box outside the phrase (`ranges`,
-// box positions) is drawn in grey. `chars` are the characters addModelRows just added: for
-// each box its KaiTi-row character, then its print-row character. A sentence without a phrase
-// in it stays black.
+// A sentence with a phrase in it: every box outside the phrase (`ranges`, box positions) is
+// drawn in grey, in the KaiTi row and in the print row. `chars` are the characters
+// addModelRows just added: for each box its KaiTi-row character, then its print-row character.
+// A sentence without a phrase in it stays black.
 function greyOtherChars(chars, ranges) {
   if (!ranges.length) return;
   const inPhrase = i => ranges.some(range => i >= range.start && i < range.end);
   for (let i = 0; 2 * i < chars.length; i++) {
-    if (!inPhrase(i)) chars[2 * i].color = OTHER_CHARS_GREY;
+    if (inPhrase(i)) continue;
+    chars[2 * i].color = OTHER_CHARS_GREY;
+    if (chars[2 * i + 1]) chars[2 * i + 1].color = OTHER_CHARS_GREY;
   }
 }
 
 // items = sentenceItems(entries); options = { box: 15 | 12 | 10, copies: 1–6 }.
 // Returns { boxSize, style, pages, blocks }. Each page lists, in drawing order: crosses
-// (dashed), chars (cell centres; in the KaiTi row of a sentence with its phrase, the other
-// characters have color OTHER_CHARS_GREY), grid (solid), marks (cut lines), texts
+// (dashed), chars (cell centres; in the KaiTi and print rows of a sentence with its phrase, the
+// other characters have color OTHER_CHARS_GREY), grid (solid), marks (cut lines), texts
 // (a label has `runs`: parts with their own font and size).
 export function layoutSentences(items, options = {}) {
   const boxMm = Number(options.box ?? 15);

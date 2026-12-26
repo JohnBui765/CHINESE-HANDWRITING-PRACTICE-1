@@ -279,18 +279,16 @@ test('a sentence sheet PDF: both fonts as subsets; the label, the sentence in a 
     '我们明天上午九点在学校门 kkkkkkkkkkkk', '我们明天上午九点在学校门 pppppppppppp',   // 12 boxes per row,
     '口见面。 kkkp', '口见面。 pppp',                                                   // then it carries on
   ]);
-  // In the KaiTi rows the phrase is black and the rest of the sentence 70% grey (#4d4d4d); the
-  // print rows are black. There is no underline any more.
-  const kaiRows = [...rows.keys()].sort((a, b) => a - b).filter((key, i) => i % 2 === 0);
+  // In the KaiTi rows and the print rows the phrase is black and the rest of the sentence 70%
+  // grey (#4d4d4d). There is no underline any more.
+  const kaiRows = [...rows.keys()].sort((a, b) => a - b);
   const colours = kaiRows.map(key => chars.filter(c => Math.abs(c[2] - 0.8 * 15 * MM) < 0.01 && Math.round(c[5]) === key)
     .sort((a, b) => a[3] - b[3]).map(c => `${c[0]}${c[6] === '#4d4d4d' ? 'g' : c[6] === '#000000' ? 'b' : '?'}`).join(''));
   assert.deepEqual(colours, [
-    '我g有g一g个g女b朋b友b。g',
-    '我g们g明g天g上g午g九g点g在g学g校g门b',
-    '口b见g面g。g',
+    '我g有g一g个g女b朋b友b。g', '我g有g一g个g女b朋b友b。g',                                   // KaiTi row, print row
+    '我g们g明g天g上g午g九g点g在g学g校g门b', '我g们g明g天g上g午g九g点g在g学g校g门b',
+    '口b见g面g。g', '口b见g面g。g',
   ]);
-  const printRows = [...rows.keys()].sort((a, b) => a - b).filter((key, i) => i % 2 === 1);
-  assert.ok(chars.filter(c => printRows.includes(Math.round(c[5])) && Math.abs(c[2] - 0.8 * 15 * MM) < 0.01).every(c => c[6] === '#000000'));
   assert.equal(lines.filter(l => Math.abs(l[3] - 1.5) < 0.01).length, 0, 'no 1.5 pt underline');
 });
 

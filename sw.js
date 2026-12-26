@@ -10,7 +10,7 @@
 
 const PREFIX = 'chinese-handwriting-practice-1-';
 // PRECACHE-START (written by tools/make_precache.py; do not edit by hand)
-const VERSION = '4fa009bcbd';
+const VERSION = '19e6611d15';
 const PRECACHE = [
   "./",
   "index.html",

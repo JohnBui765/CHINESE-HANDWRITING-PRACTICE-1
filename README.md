@@ -192,8 +192,8 @@ For practising whole sentences. On tab 2, choose **Sheet type → Sentence sheet
   printed once). A word with three example sentences gets three blocks. The words themselves and their characters are not printed.
 - Above the boxes: the word the sentence was written for, in KaiTi, with its pinyin, part of
   speech and meaning.
-  In the sentence's KaiTi row the word stays **black** and the rest is **grey**, so you can find
-  it by its shape. The print row under it is all black.
+  In the sentence's KaiTi row and in the print row under it, the word stays **black** and the
+  rest is **grey**, so you can find it by its shape.
 - Then the sentence in KaiTi with the print form under it (a long sentence carries on to the
   next row), then empty rows to copy it, and under the boxes its pinyin and English (on two
   lines for a sentence of more than 15 boxes).

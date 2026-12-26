@@ -897,7 +897,7 @@ written for above it, then copies of the empty rows. No word blocks and no chara
 请问   qǐngwèn   - excuse me; may I ask        label: the phrase in KaiTi 18 pt, then its pinyin
 ┌────┬────┬────┬────┬ … ┐                     and "- meaning" in the print font, 12 pt
 │ 请 │ 问 │ ， │ 您 │   │   KaiTi row (the phrase black, the rest 70% grey)
-│ 请 │ 问 │ ， │ 您 │   │   print row
+│ 请 │ 问 │ ， │ 您 │   │   print row (the same)
 │    │    │    │    │   │   copies: empty rows
 └────┴────┴────┴────┴ … ┘
 Qǐngwèn, nín shì Zhōngguó rén ma?   - Excuse me, are you Chinese?
@@ -919,11 +919,11 @@ Qǐngwèn, nín shì Zhōngguó rén ma?   - Excuse me, are you Chinese?
   pinyin, meaning and black boxes.
   The whole label shrinks to fit 180 mm. A sentence without phrases has no label.
 - **The phrase stands out by grey** (the owner's decision, December 2026, after trying an
-  underline, a thin underline in both rows, grey boxes, bold and slanted): in the KaiTi row the
-  boxes of an example sentence's phrase (its Chinese characters, first place where they appear;
-  `underline` in `sentenceItems`) stay black and every other character and punctuation mark is
-  70% grey (`OTHER_CHARS_GREY` = `#4d4d4d`, a char's `color` in the layout). The print row stays
-  black. Chunks are not marked (together they are usually the whole sentence), and a sentence
+  underline, a thin underline in both rows, grey boxes, bold and slanted): in the KaiTi row and
+  the print row the boxes of an example sentence's phrase (its Chinese characters, first place
+  where they appear; `underline` in `sentenceItems`) stay black and every other character and
+  punctuation mark is 70% grey (`OTHER_CHARS_GREY` = `#4d4d4d`, a char's `color` in the layout;
+  the print row followed on 27 Dec 2026). Chunks are not marked (together they are usually the whole sentence), and a sentence
   that does not contain its phrase stays all black (the check screen already warns). No
   underline any more.
 - **Boxes:** setting `sentenceBox`: 15 mm (the default; 12 per row), 12 mm (15 per row) or 10 mm
@@ -1163,7 +1163,7 @@ sentenceItems(entries)      // -> [{ text, pinyin, meaning, phrases: [{ word, pi
                             //      underline: [{ start, end }] }]: every different sentence once
 layoutSentences(items, { box, copies }) // box = 15 | 12 | 10 (mm), copies 1–6 -> the same shape as
                             // layoutSheet; a label text has `runs` (parts with their own font
-                            // and size); in the KaiTi row the characters around the phrase have
+                            // and size); in the KaiTi and print rows the characters around the phrase have
                             // color OTHER_CHARS_GREY (draw.js draws a char's own color)
 sentenceColumns(box), sentenceLines(text, box), textLineCount(text), maxCopies(text, box)
 clampCopies(copies), copiesFor(text, box, copies), sentenceTooLong(text, box)
@@ -1373,7 +1373,7 @@ Test each of these and report the results in the assessment:
    or all 1 / all 2 lines; the prompt asks each place its length and a list word names the
    lengths it still needs; a reply's sentence of the wrong length is left out and named; "Print
    example sentence 1, 2, 3" + Apply sets every word's Print ticks; on the sentence sheet the
-   phrase is black in the KaiTi row and the rest 70% grey.
+   phrase is black in the KaiTi and print rows and the rest 70% grey.
 
 ## Out of scope for v1
 

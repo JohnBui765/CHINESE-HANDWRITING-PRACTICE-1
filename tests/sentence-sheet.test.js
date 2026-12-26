@@ -8,6 +8,7 @@ import {
   sentenceItems, layoutSentences, sentenceColumns, sentenceLines, textLineCount, maxCopies,
   clampCopies, copiesFor, sentenceTooLong, labelRuns, underText, askedLength, mostBoxes, fitProblem, dropUnfitExamples,
   SENTENCE_BOXES, DEFAULT_COPIES, MOST_COPIES, ONE_LINE_BOXES,
+  OTHER_CHARS_GREY,
 } from '../js/sentence-sheet.js';
 import { MM, PAGE_HEIGHT, SIZES } from '../js/layout.js';
 import { readText, EXAMPLE_MAX_BOXES } from '../js/extract.js';
@@ -394,34 +395,40 @@ test('layoutSentences refuses an unknown box size, an empty sentence and a sente
   assert.equal(layoutSentences([], { box: 15 }).pages.length, 0);   // no sentences: no pages
 });
 
-test('the phrase is underlined in the KaiTi row: 0.08 box above the row\'s bottom, 0.1 box in from its first and last box', () => {
+// The characters of the KaiTi row(s) of a block, in box order, as "char:grey" or "char:black".
+function kaiRowColours(page, text) {
+  return page.chars.filter((c, i) => i % 2 === 0).slice(0, [...text].length)
+    .map(c => `${c.ch}:${c.color === OTHER_CHARS_GREY ? 'grey' : c.color ? c.color : 'black'}`);
+}
+
+test('the phrase stays black in the KaiTi row; the other characters and the punctuation are 70% grey; the print row stays black', () => {
+  assert.equal(OTHER_CHARS_GREY, '#4d4d4d');   // 70% black ink
   for (const box of SENTENCE_BOXES) {
     const layout = layoutSentences([item('我有一个女朋友。', { underline: [{ start: 4, end: 7 }] })], { box });
-    const lines = layout.pages[0].marks.filter(m => m.kind === 'phrase');
-    assert.equal(lines.length, 1, `${box} mm`);
-    assert.equal(lines[0].y1, lines[0].y2, 'a horizontal line');
-    near(mmFromTop(lines[0].y1), 22 + box - 0.08 * box, `${box} mm: y`);
-    near(lines[0].x1 / MM, 15 + (4 + 0.1) * box, `${box} mm: starts in the box of 女`);
-    near(lines[0].x2 / MM, 15 + (7 - 0.1) * box, `${box} mm: ends in the box of 友`);
-    // Black, 1.5 pt (draw.js uses style.phrase for marks of kind "phrase").
-    assert.deepEqual(layout.style.phrase, { color: '#000000', width: 1.5 });
+    const page = layout.pages[0];
+    assert.deepEqual(kaiRowColours(page, '我有一个女朋友。'),
+      ['我:grey', '有:grey', '一:grey', '个:grey', '女:black', '朋:black', '友:black', '。:grey'], `${box} mm`);
+    // The print row: every character black (no colour of its own).
+    assert.ok(page.chars.filter((c, i) => i % 2 === 1).every(c => !c.color), `${box} mm: print row`);
+    // No underline any more.
+    assert.equal(page.marks.filter(m => m.kind === 'phrase').length, 0, `${box} mm: no underline`);
+    assert.equal(layout.style.phrase, undefined);
   }
+  // A sentence without its phrase in it (or a sentence of the list, with chunks) stays black.
+  const plain = layoutSentences([item('我有一个女朋友。', { underline: [] })], { box: 15 }).pages[0];
+  assert.ok(plain.chars.every(c => !c.color));
 });
 
-test('a phrase that carries on to the next line is underlined in both KaiTi rows', () => {
+test('a phrase that carries on to the next line stays black in both KaiTi rows', () => {
   // 门口 is in boxes 12 and 13: the last box of line 1 and the first of line 2 (15 mm boxes).
   const items = sentenceItems(readText([
     '门口 | ménkǒu | entrance',
     `= ${LONG} | ${LONG_PINYIN} | ${LONG_ENGLISH}`,
   ].join('\n')).entries);
   assert.deepEqual(items.map(i => i.underline), [[{ start: 11, end: 13 }]]);
-  const lines = layoutSentences(items, { box: 15, copies: 1 }).pages[0].marks.filter(m => m.kind === 'phrase');
-  // [left, right, y] in mm. The KaiTi row of line 1 is 22–37 mm down, that of line 2 (under the
-  // print row) 52–67 mm; the line is 0.08 x 15 = 1.2 mm above the row's bottom.
-  assert.deepEqual(lines.map(m => [round(m.x1 / MM), round(m.x2 / MM), round(mmFromTop(m.y1))]), [
-    [181.5, 193.5, 35.8],   // box 12: 15 + 11.1 x 15 to 15 + 11.9 x 15
-    [16.5, 28.5, 65.8],     // box 13: the first box of line 2
-  ]);
+  const page = layoutSentences(items, { box: 15, copies: 1 }).pages[0];
+  const black = kaiRowColours(page, LONG).map((c, i) => [i, c]).filter(([, c]) => c.endsWith(':black')).map(([i]) => i);
+  assert.deepEqual(black, [11, 12]);
 });
 
 test('the label: each phrase in KaiTi (18 pt), then its pinyin and meaning in the print font (12 pt); phrases joined by " · "', () => {
@@ -481,7 +488,7 @@ test('the text under the grid: one line up to 15 boxes, pinyin and English on tw
 test('the result has the same shape as layout.js, with the lines and crosses of the large-box sheet', () => {
   const layout = layoutSentences([item('我喜欢猫。')], { box: 12, copies: 1 });
   assert.deepEqual(Object.keys(layout).sort(), ['blocks', 'boxSize', 'pages', 'style']);
-  assert.deepEqual(Object.keys(layout.style).sort(), ['box', 'cross', 'cut', 'grid', 'phrase']);
+  assert.deepEqual(Object.keys(layout.style).sort(), ['box', 'cross', 'cut', 'grid']);
   assert.deepEqual(Object.keys(layout.pages[0]).sort(), ['chars', 'crosses', 'grid', 'marks', 'texts']);
   assert.deepEqual(layout.blocks, [{ page: 0, gridTopMm: 22, rows: 3, copies: 1, lines: 1 }]);
   assert.deepEqual([layout.style.grid, layout.style.cross, layout.style.cut], [SIZES.large.grid, SIZES.large.cross, SIZES.large.cut]);

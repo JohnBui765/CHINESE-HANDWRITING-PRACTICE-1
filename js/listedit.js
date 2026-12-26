@@ -18,6 +18,7 @@ import {
 } from './extract.js';
 import { readPartOfSpeech } from './parts-of-speech.js';
 import { listPrompt } from './ask.js';
+import { lengthAt } from './sentence-sheet.js';
 
 // The format example in prompts/pinyin-meaning.txt. If the AI's reply has only these
 // characters, it repeated the example instead of answering.
@@ -391,8 +392,8 @@ export function pinyinPromptCount(entries) {
 //     AI can check the part of speech and the meaning.
 // A box with nothing to ask about adds nothing, so with only one kind of help left the prompt is
 // that one's file, word for word. Returns '' when there is nothing to ask about.
-export function listAskPrompt(texts, entries, ticks, count = 1, values = {}) {
-  const need = ticks.examples ? sentencesNeeded(entries, count) : new Map();
+export function listAskPrompt(texts, entries, ticks, count = 1, values = {}, lengths = null) {
+  const need = needLabels(ticks.examples ? sentencesNeeded(entries, count) : new Map(), count, lengths);
   const helpLines = ticks.fill ? pinyinPromptLines(entries) : [];
   const check = Boolean(ticks.fill && ticks.check) && entries.length > 0;
   const fill = check || helpLines.length > 0;
@@ -503,11 +504,53 @@ export function sentencesNeeded(entries, count) {
   return need;
 }
 
+// "Print example sentence 1, 2, 3" (tab 2): sets the Print tick of every example sentence of
+// every entry by its place under its word: place k prints when ticks[k] is true. A word with
+// fewer sentences keeps the ones it has. Returns { entries, printed, total }: copies of the
+// entries, and how many sentences now print of how many.
+export function printByPlace(entries, ticks) {
+  let printed = 0;
+  let total = 0;
+  const out = entries.map(entry => {
+    const examples = examplesOf(entry);
+    if (!examples.length) return entry;
+    return {
+      ...entry,
+      examples: examples.map((sentence, k) => {
+        const next = { ...sentence };
+        total++;
+        if (ticks[k]) {
+          delete next.print;
+          printed++;
+        } else {
+          next.print = false;
+        }
+        return next;
+      }),
+    };
+  });
+  return { entries: out, printed, total };
+}
+
+// What the list says after a word that needs sentences: "2", or with a length for each
+// sentence (Ask an AI, "each its own length") the lengths of the places still empty:
+// "2: medium, long". `lengths` = null for every sentence the same length (1 or 2 lines).
+export function needLabels(need, count, lengths = null) {
+  if (!lengths) return need;
+  const out = new Map();
+  for (const [word, n] of need) {
+    const names = [];
+    for (let k = count - n; k < count; k++) names.push(lengthAt(lengths, k));
+    out.set(word, `${n}: ${names.join(', ')}`);
+  }
+  return out;
+}
+
 // The example sentences prompt: the prompt text with its {PLACEHOLDERS} filled in from `values`
 // (e.g. { LEVEL: 'HSK 1', MIN: 6, MAX: 11 }), then the words that need sentences, one per line,
 // each with how many it needs: "女朋友 (2)". Returns '' when no word needs any.
-export function examplePrompt(promptText, entries, count = 1, values = {}) {
-  const need = sentencesNeeded(entries, count);
+export function examplePrompt(promptText, entries, count = 1, values = {}, lengths = null) {
+  const need = needLabels(sentencesNeeded(entries, count), count, lengths);
   if (!need.size) return '';
   let text = promptText;
   for (const [key, value] of Object.entries(values)) text = text.replaceAll(`{${key}}`, String(value));

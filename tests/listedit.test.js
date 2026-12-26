@@ -8,9 +8,10 @@ import {
   splitEntries, canSplit, unsplit, deleteEntry, moveEntry, repeatFlags, printedEntries,
   allInList, fillIn, pinyinPrompt, isPinyinPromptExample, PINYIN_PROMPT_EXAMPLE,
   examplePrompt, isExamplePromptExample, dropLongExamples, EXAMPLE_PROMPT_EXAMPLE, pinyinFits, sentencePinyinFits,
-  sentencesNeeded, upgradeEntries,
+  sentencesNeeded, upgradeEntries, printByPlace,
 } from '../js/listedit.js';
 import { readText, countSyllables, chineseChars, EXAMPLE_MAX_BOXES, SHORT_EXAMPLE_BOXES, MOST_EXAMPLES } from '../js/extract.js';
+import { lineValues, lengthValues, lengthProblem, lengthAt, cleanLengths, dropOffLengthExamples } from '../js/sentence-sheet.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const entry = (word, pinyin = '', meaning = '', more = {}) => ({
@@ -284,7 +285,7 @@ test('a reply that only repeats the example sentences prompt\'s format example i
 
 test('prompts/examples.txt: the app fills in its numbers; its format example is EXAMPLE_PROMPT_EXAMPLE and not in the samples', () => {
   const prompt = fs.readFileSync(path.join(ROOT, 'prompts', 'examples.txt'), 'utf8');
-  for (const key of ['{LEVEL}', '{MIN}', '{MAX}', '{LIMIT}', '{ROW}', '{WORDS}']) assert.ok(prompt.includes(key), key);
+  for (const key of ['{LEVEL}', '{LENGTH}', '{LENGTH_CHECK}', '{ROW}', '{WORDS}']) assert.ok(prompt.includes(key), key);
   assert.ok(prompt.trimEnd().endsWith('THE LIST:'));
   assert.equal(readText(prompt).echoedExample, true);   // pasting the prompt itself back is noticed
   const block = prompt.slice(prompt.indexOf('FORMAT EXAMPLE'), prompt.indexOf('THE LIST:')).split('\n').slice(1).join('\n');
@@ -301,8 +302,8 @@ test('prompts/examples.txt: the app fills in its numbers; its format example is 
   assert.equal(isExamplePromptExample(entries, [entry('女朋友')]), true);
   // "Copy AI prompt: example sentences" fills in every number and adds the words that need sentences.
   const copied = examplePrompt(prompt, [entry('哪', 'nǎ'), entry('国')], 2,
-    { LEVEL: 'HSK 3', MIN: 8, MAX: 17, LIMIT: 18, ROW: 18, WORDS: 10 });
-  assert.ok(!/\{[A-Z]+\}/.test(copied), 'no placeholder is left');
+    { ...lineValues(10, 1), LEVEL: 'HSK 3', ROW: 18 });
+  assert.ok(!/\{[A-Z_]+\}/.test(copied), 'no placeholder is left');
   assert.ok(copied.includes('HSK 3') && copied.includes('8 to 17 boxes') && copied.includes('rows of 18 boxes'), copied);
   assert.ok(copied.endsWith('THE LIST:\n哪 (2)\n国 (2)\n'), copied.slice(-40));
   const key = fs.readFileSync(path.join(ROOT, 'tests', 'fixtures', 'sample_key.txt'), 'utf8');
@@ -348,4 +349,76 @@ test('pinyin check of a sentence: an r-ending (儿) may share a syllable anywher
   // The word check alone does not allow 儿 in the middle; it still wants all other syllables.
   assert.ok(!pinyinFits('Zhèr shì wǒ jiā.', '这儿是我家'));
   assert.ok(pinyinFits('péngyou', '朋友') && !pinyinFits('péng', '朋友'));
+});
+
+// ---------------------------------------------------------------------------------------
+// A length for each example sentence (short, medium, long) and "Print example 1, 2, 3"
+// ---------------------------------------------------------------------------------------
+
+test('a length for each example sentence: short up to 12 boxes, medium 13–20, long 21–30, by place', () => {
+  assert.deepEqual(cleanLengths(undefined), ['short', 'medium', 'long']);
+  assert.deepEqual(cleanLengths(['long', 'oops']), ['long', 'medium', 'long']);
+  assert.equal(lengthAt(['short', 'medium', 'long'], 0), 'short');
+  assert.equal(lengthAt(['short', 'medium', 'long'], 2), 'long');
+  assert.equal(lengthAt(['short', 'medium', 'long'], 5), 'long');   // past the third: the third's
+  const boxes = n => '我'.repeat(n - 1) + '。';
+  assert.equal(lengthProblem(boxes(12), 'short'), '');
+  assert.equal(lengthProblem(boxes(13), 'short'), '13 boxes; a short sentence has up to 12');
+  assert.equal(lengthProblem(boxes(13), 'medium'), '');
+  assert.equal(lengthProblem(boxes(20), 'medium'), '');
+  assert.equal(lengthProblem(boxes(21), 'medium'), '21 boxes; a medium sentence has 13\u201320');
+  assert.equal(lengthProblem(boxes(30), 'long'), '');
+  assert.equal(lengthProblem(boxes(31), 'long'), '31 boxes; a long sentence has 21\u201330');
+});
+
+test('the prompt asks each place for its own length; the list names the lengths still needed', () => {
+  const values = lengthValues(['short', 'medium', 'long'], 3, true);
+  assert.ok(values.LENGTH.includes('sentence 1 short (6 to 11 boxes), sentence 2 medium (14 to 19 boxes), sentence 3 long (22 to 29 boxes)'), values.LENGTH);
+  assert.ok(values.LENGTH.includes('猫 (2: medium, long)'));
+  assert.equal(values.WORDS, 20);
+  // One sentence a word: only the first length.
+  assert.equal(lengthValues(['long', 'short', 'short'], 1).LENGTH, 'Each sentence is long: 22 to 29 boxes, never more than 30.');
+  assert.equal(lengthValues(['short', 'medium', 'long'], 1).WORDS, 10);
+  // My pages has no numbers in brackets.
+  assert.ok(!lengthValues(['short', 'medium', 'long'], 3).LENGTH.includes('brackets'));
+  // The list: a word with one sentence already needs places 2 and 3.
+  const prompt = 'Lengths: {LENGTH}\nCheck: {LENGTH_CHECK}\nTHE LIST:\n';
+  const list = [entry('哪', 'nǎ', 'which', { examples: [{ text: '你住哪儿？', pinyin: '', meaning: '' }] }), entry('国')];
+  const copied = examplePrompt(prompt, list, 3, lengthValues(['short', 'medium', 'long'], 3, true), ['short', 'medium', 'long']);
+  assert.ok(copied.endsWith('THE LIST:\n哪 (2: medium, long)\n国 (3: short, medium, long)\n'), copied.slice(-60));
+  assert.ok(!/\{[A-Z_]+\}/.test(copied));
+  // Every sentence on 1 or 2 lines: the numbers alone, as before.
+  assert.ok(examplePrompt(prompt, list, 3, lineValues(15, 1)).endsWith('哪 (2)\n国 (3)\n'));
+  assert.equal(lineValues(15, 1).LENGTH,
+    'Each sentence has 6 to 11 boxes, never more than 12: a longer one puts a box or two on an extra row and wastes paper.');
+});
+
+test('a reply\'s sentence that is not of its place\'s length is not taken in; the places start after the word\'s own', () => {
+  const reply = [
+    entry('猫', '', '', { examples: [{ text: '我喜欢猫。' }, { text: '我家的猫每天晚上都睡在我的床上。' }, { text: '猫。' }] }),
+    entry('狗', '', '', { examples: [{ text: '我家有一只小狗，它每天早上都跟我一起去公园跑步。' }] }),
+  ];
+  // 猫 has none yet (places 1–3: short, medium, long); 狗 has two (its new one is place 3: long).
+  const result = dropOffLengthExamples(reply, ['short', 'medium', 'long'], word => (word === '狗' ? 2 : 0));
+  assert.deepEqual(result.entries[0].examples.map(e => e.text), ['我喜欢猫。', '我家的猫每天晚上都睡在我的床上。']);
+  assert.deepEqual(result.entries[1].examples.map(e => e.text), ['我家有一只小狗，它每天早上都跟我一起去公园跑步。']);
+  assert.deepEqual([result.count, result.dropped], [1, ['猫']]);
+});
+
+test('Print example sentence 1, 2, 3: every word prints the places that are ticked; a word with fewer keeps what it has', () => {
+  const list = [
+    entry('猫', '', '', { examples: [{ text: '我喜欢猫。' }, { text: '猫很可爱。', print: false }, { text: '你有猫吗？' }] }),
+    entry('狗', '', '', { examples: [{ text: '我有狗。' }] }),
+    entry('国'),
+  ];
+  const result = printByPlace(list, [true, true, false]);
+  assert.deepEqual(result.entries[0].examples.map(e => e.print !== false), [true, true, false]);
+  assert.deepEqual(result.entries[1].examples.map(e => e.print !== false), [true]);
+  assert.equal(result.entries[2], list[2]);   // no sentences: unchanged
+  assert.deepEqual([result.printed, result.total], [3, 4]);
+  // A ticked sentence has no `print` field (as a sentence that was never unticked).
+  assert.equal('print' in result.entries[0].examples[1], false);
+  // The old list is not changed.
+  assert.equal(list[0].examples[1].print, false);
+  assert.deepEqual(printByPlace(list, [false, false, false]).printed, 0);
 });

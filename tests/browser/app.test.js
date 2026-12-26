@@ -1014,3 +1014,36 @@ test('Ask an AI: the AI\u2019s change lines and the Print tick of example senten
   assert.deepEqual(problems, []);
   await context.close();
 });
+
+test('Print example sentence 1, 2, 3 on the Sheet tab, and a length for each example sentence in Ask an AI', async () => {
+  const { context, page, problems } = await openApp({ permissions: ['clipboard-read', 'clipboard-write'] });
+  await page.waitForTimeout(300);
+  await pasteAndRead(page, '# Bài 9\n猫 | māo | n. | cat\n= 我喜欢猫。 | Wó xǐhuan māo. | I like cats.\n' +
+    '= 我家的猫每天晚上都睡在我的床上。 | Wǒ jiā de māo měi tiān wǎnshang dōu shuì zài wǒ de chuáng shang. | Our cat sleeps on my bed every night.\n' +
+    '狗 | gǒu | n. | dog\n= 我有一只狗。 | Wǒ yǒu yì zhī gǒu. | I have a dog.\n国 | guó | n. | country');
+  await page.click('#tab-sheet');
+  assert.equal(await page.isVisible('#print-examples'), true);
+  assert.equal(await page.isVisible('#print-example-3'), false, 'no word has a third sentence');
+  await page.uncheck('#print-example-1');
+  await page.click('#print-examples-apply');
+  assert.match(await page.textContent('#print-examples-message'), /example sentence 2: 1 of 3/);
+  await page.check('input[name="sheet-type"][value="sentences"]');
+  assert.match(await page.textContent('#sentence-message'), /1 of 3 example sentence/);
+  // Ask an AI: each sentence its own length (the default), sentence 1 short and 2 medium.
+  await page.click('#tab-words');
+  await page.evaluate(() => { document.getElementById('ask').open = true; });
+  await page.selectOption('#example-count', '3');
+  assert.equal(await page.inputValue('#example-lines'), 'each');
+  await page.selectOption('#example-length-3', 'medium');
+  const copied = await askPrompt(page, 'list', ['examples']);
+  assert.ok(copied.includes('sentence 1 short (6 to 11 boxes), sentence 2 medium (14 to 19 boxes), sentence 3 medium (14 to 19 boxes)'), copied);
+  assert.ok(copied.endsWith('THE LIST:\n猫 (1: medium)\n狗 (2: medium, medium)\n国 (3: short, medium, medium)\n'), copied.slice(-80));
+  // All 1 line: the numbers only, as before.
+  await page.evaluate(() => { document.getElementById('ask').open = true; });
+  await page.selectOption('#example-lines', '1');
+  assert.equal(await page.isVisible('#example-length-1'), false);
+  const plain = await askPrompt(page, 'list', ['examples']);
+  assert.ok(plain.endsWith('猫 (1)\n狗 (2)\n国 (3)\n'), plain.slice(-40));
+  assert.deepEqual(problems, []);
+  await context.close();
+});

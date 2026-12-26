@@ -106,17 +106,26 @@ Choose one way to bring in words:
   prints it: on small boxes in grey in the print row right after the word.
 - **Example sentences** help you remember a word in context. Each word can have **1 to 3**.
   In **Ask an AI**, under **Example sentences**, choose how many per word (1–3), the level (HSK
-  1–6) and the length (1 line or 2 lines of boxes; the box size is the sentence sheet's, on tab
-  2). With **My pages** the sentences come with the words; with **My list** the prompt asks for
+  1–6) and the length:
+  - **Each its own length** (the start): sentence 1, 2 and 3 each get a length, **Short** (up to
+    12 boxes), **Medium** (13–20) or **Long** (21–30), and start as short, medium, long. The
+    first sentence is the word's most common, natural use.
+  - **All 1 line** or **All 2 lines** of the sentence sheet's boxes (box size on tab 2): every
+    sentence the same length, for example all short or all long to practise writing.
+
+  With **My pages** the sentences come with the words; with **My list** the prompt asks for
   the words of your list that still need them. Paste the AI's reply into the box on the Words
   tab and press **Read text**.
   - Each sentence has a **Print** tick. Untick the ones you don't want on the sheets: only
     ticked sentences are printed, and **Save list** remembers your choice.
+  - On tab 2, **Print example sentence 1 2 3** with **Apply to every word** sets the ticks of
+    every word at once: tick 1 and 2, press Apply, and every word prints its first two. You can
+    still change a single tick afterwards on the Words tab.
   - The prompt lists only the words that still need sentences, each with how many
-    (`女朋友 (2)`), and asks for sentences that fill your rows of boxes: for example 8–17 boxes
+    (`女朋友 (2)`, or with each its own length `女朋友 (2: medium, long)`), and asks for sentences that fill your rows of boxes: for example 8–17 boxes
     for one line of 10 mm boxes (18 per row).
-  - Filling in never replaces or doubles a sentence you already have. A sentence that does not
-    fit your box size and length (for example 20 boxes at 10 mm: 2 boxes on a second row, so
+  - Filling in never replaces or doubles a sentence you already have. A sentence that is not
+    the length of its place (each its own length), or does not fit your box size and lines (for example 20 boxes at 10 mm: 2 boxes on a second row, so
     every copy would waste a row) is **not added**, and the message names the word. Press the
     button again: it asks only for what is still missing.
   - Each sentence is shown under its word with the word **underlined** (check that the
@@ -183,7 +192,8 @@ For practising whole sentences. On tab 2, choose **Sheet type → Sentence sheet
   printed once). A word with three example sentences gets three blocks. The words themselves and their characters are not printed.
 - Above the boxes: the word the sentence was written for, in KaiTi, with its pinyin, part of
   speech and meaning.
-  Its boxes are **underlined** in the sentence, so you can find it by its shape.
+  In the sentence's KaiTi row the word stays **black** and the rest is **grey**, so you can find
+  it by its shape. The print row under it is all black.
 - Then the sentence in KaiTi with the print form under it (a long sentence carries on to the
   next row), then empty rows to copy it, and under the boxes its pinyin and English (on two
   lines for a sentence of more than 15 boxes).

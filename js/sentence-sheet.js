@@ -4,7 +4,7 @@
 //
 //   请问   qǐngwèn   - excuse me; may I ask         label: the phrase in KaiTi, then its pinyin
 //   ┌────┬────┬────┬────┬ … ┐                      and meaning in the print font
-//   │ 请 │ 问 │ ， │ 您 │   │   KaiTi row (the phrase's boxes are underlined)
+//   │ 请 │ 问 │ ， │ 您 │   │   KaiTi row (the phrase black, the rest grey)
 //   │ 请 │ 问 │ ， │ 您 │   │   print row (a long sentence: KaiTi row, print row, KaiTi row, …)
 //   │    │    │    │    │   │   copies: empty rows, one line of the sentence for each copy
 //   └────┴────┴────┴────┴ … ┘
@@ -41,15 +41,16 @@ const PHRASE_SIZE = 18;         // pt, the phrase in KaiTi (it reaches 5.35 mm a
                                 // 1.65 mm under the cut line; UKai draws small for its size)
 const LABEL_SIZE = 12;          // pt, its pinyin and meaning
 const TEXT_SIZE = 10;           // pt, the sentence's pinyin and English under the grid
-const UNDERLINE_LIFT = 0.08;    // the phrase's underline: this many boxes above the row bottom,
-const UNDERLINE_INSET = 0.1;    // and this many boxes in from the phrase's first and last box
 const BLACK = '#000000';
+// The owner's decision: in the KaiTi row the phrase stays black and the rest of the sentence
+// (its other characters and its punctuation) is 70% grey, so the phrase stands out without a
+// line through its strokes. The print row stays black.
+export const OTHER_CHARS_GREY = '#4d4d4d';
 
 const STYLE = {
   grid: SIZES.large.grid,
   cross: SIZES.large.cross,
   cut: SIZES.large.cut,
-  phrase: { color: BLACK, width: 1.5 },   // the underline of the phrase in the KaiTi row
 };
 
 function fromTop(mm) {
@@ -79,17 +80,18 @@ function phraseRange(text, word) {
 
 // The sentences of the sheet: every different sentence of the list, once, in list order:
 //   - every example sentence ("= " line) whose Print tick is on, with the entry it was written for as its phrase
-//     (with its pinyin and meaning; its boxes are underlined in the sentence);
+//     (with its pinyin and meaning; in the KaiTi row it stays black and the rest is grey);
 //   - every sentence of the list (from "Copy AI prompt: sentences"), with its chunks (the
 //     "> " lines under it) as its phrases, in KaiTi only: a sentence has many chunks, and
 //     their pinyin and meanings would make the label too small to read (the sentence's own
-//     pinyin and English are under the grid). Chunks are not underlined: together they are
-//     usually the whole sentence.
+//     pinyin and English are under the grid). Chunks are not marked (the sentence stays
+//     black): together they are usually the whole sentence.
 // A sentence that comes again keeps its first place; it gets the phrases it does not have yet
 // (each phrase once) and the pinyin or English it lacks. Repeats in grey count too: the sheet
 // is about sentences, so a repeated word's own sentence is printed.
 // Returns [{ text, pinyin, meaning, phrases: [{ word, pinyin, meaning, partOfSpeech? }],
-//   underline: [{ start, end }] }].
+//   underline: [{ start, end }] }]. `underline` names the boxes of the phrase (the name is
+//   older than the grey: they were underlined before).
 export function sentenceItems(entries) {
   const items = [];
   const byText = new Map();
@@ -232,6 +234,99 @@ export function dropUnfitExamples(entries, boxMm, lines) {
   return { entries: out, dropped, count };
 }
 
+// ---------------------------------------------------------------------------------------
+// A length for each example sentence of a word (the owner's decision, December 2026): the
+// first is short (the word's most common, natural use), the second medium, the third long,
+// and each can be changed. The other way stays too: every sentence 1 line or 2 lines of the
+// sentence sheet's boxes (askedLength, fitProblem above). A sentence's place is its order
+// under its word.
+// ---------------------------------------------------------------------------------------
+
+export const EXAMPLE_LENGTHS = ['short', 'medium', 'long'];
+export const DEFAULT_LENGTHS = ['short', 'medium', 'long'];
+
+// For each length: the boxes it may have (min–max), what the prompt asks for (a little inside:
+// AIs often miscount by one or two) and the most words of its English. A short sentence (at most
+// 12 boxes) is also short enough to print under its word on the large-box grid sheet.
+const LENGTH_BOXES = {
+  short: { min: 1, max: 12, askMin: 6, askMax: 11, words: 10 },
+  medium: { min: 13, max: 20, askMin: 14, askMax: 19, words: 15 },
+  long: { min: 21, max: 30, askMin: 22, askMax: 29, words: 20 },
+};
+
+export function lengthBoxes(name) {
+  return LENGTH_BOXES[name] || LENGTH_BOXES.short;
+}
+
+// A list of three length names, with any unknown one replaced by its default.
+export function cleanLengths(lengths) {
+  return DEFAULT_LENGTHS.map((name, i) => (Array.isArray(lengths) && EXAMPLE_LENGTHS.includes(lengths[i]) ? lengths[i] : name));
+}
+
+// The length of the sentence at place `index` (0, 1, 2) under its word.
+export function lengthAt(lengths, index) {
+  const clean = cleanLengths(lengths);
+  return clean[Math.min(Math.max(index, 0), clean.length - 1)];
+}
+
+// Why a sentence is not of length `name`, or '' when it is.
+export function lengthProblem(text, name) {
+  const boxes = [...text].length;
+  const { min, max } = lengthBoxes(name);
+  if (boxes >= min && boxes <= max) return '';
+  return `${boxes} boxes; a ${name} sentence has ${min === 1 ? `up to ${max}` : `${min}\u2013${max}`}`;
+}
+
+// Takes out the example sentences of a reply that are not of the length of their place. A
+// word's sentences in the reply come after the ones it already has: startOf(word) says how
+// many that is. Returns { entries, dropped, count } like dropUnfitExamples.
+export function dropOffLengthExamples(entries, lengths, startOf = () => 0) {
+  const dropped = [];
+  let count = 0;
+  const out = entries.map(entry => {
+    const examples = examplesOf(entry);
+    const start = startOf(entry.word);
+    const kept = examples.filter((sentence, k) => lengthProblem(sentence.text, lengthAt(lengths, start + k)) === '');
+    if (kept.length === examples.length) return entry;
+    count += examples.length - kept.length;
+    if (!dropped.includes(entry.word)) dropped.push(entry.word);
+    return { ...entry, examples: kept };
+  });
+  return { entries: out, dropped, count };
+}
+
+// The length part of the example sentences prompt: { LENGTH, LENGTH_CHECK, WORDS }, for the
+// first `count` lengths. `list` is true for the "My list" prompts, where a word's number in
+// brackets may name the lengths it still needs ("猫 (2: medium, long)").
+export function lengthValues(lengths, count, list = false) {
+  const names = cleanLengths(lengths).slice(0, Math.max(1, Math.min(count, 3)));
+  const asked = name => `${lengthBoxes(name).askMin} to ${lengthBoxes(name).askMax} boxes`;
+  const most = Math.max(...names.map(name => lengthBoxes(name).max));
+  let text = names.length === 1
+    ? `Each sentence is ${names[0]}: ${asked(names[0])}, never more than ${most}.`
+    : 'The sentences of one word have their own lengths, in this order: ' +
+      names.map((name, i) => `sentence ${i + 1} ${name} (${asked(name)})`).join(', ') + `; never more than ${most} boxes.`;
+  if (list) {
+    text += ' When the number in brackets after a word names lengths (猫 (2: medium, long)), write its sentences in those lengths, in that order.';
+  }
+  return {
+    LENGTH: text,
+    LENGTH_CHECK: names.length === 1 ? `${asked(names[0])}, never more than ${most}` : `each one the length of its place, never more than ${most}`,
+    WORDS: Math.max(...names.map(name => lengthBoxes(name).words)),
+  };
+}
+
+// The same for the other way: every sentence on `lines` lines of `boxMm` mm boxes.
+export function lineValues(boxMm, lines) {
+  const { min, max } = askedLength(boxMm, lines);
+  const limit = mostBoxes(boxMm, lines);
+  return {
+    LENGTH: `Each sentence has ${min} to ${max} boxes, never more than ${limit}: a longer one puts a box or two on an extra row and wastes paper.`,
+    LENGTH_CHECK: `${min} to ${max}, never more than ${limit}`,
+    WORDS: lines === 2 ? 20 : 10,
+  };
+}
+
 // The label above a block, as parts in their own fonts: the phrase in KaiTi, then its pinyin,
 // part of speech and "- meaning" in the print font (unknown parts left out). Several phrases are
 // joined by " · ".
@@ -259,26 +354,22 @@ function newPage() {
   return { crosses: [], chars: [], grid: [], marks: [], texts: [] };
 }
 
-// The underline of one phrase: along the bottom of its boxes in the KaiTi row, a little above
-// the row's edge; one piece per line when the phrase carries on to the next line.
-function addUnderline(page, range, x0, top, box, columns) {
-  let i = range.start;
-  while (i < range.end) {
-    const line = Math.floor(i / columns);
-    const end = Math.min(range.end, (line + 1) * columns);
-    const y = top - (2 * line + 1) * box + UNDERLINE_LIFT * box;
-    page.marks.push({
-      x1: x0 + (i % columns + UNDERLINE_INSET) * box, y1: y,
-      x2: x0 + ((end - 1) % columns + 1 - UNDERLINE_INSET) * box, y2: y,
-      kind: 'phrase',
-    });
-    i = end;
+// The KaiTi row of a sentence with a phrase in it: every box outside the phrase (`ranges`,
+// box positions) is drawn in grey. `chars` are the characters addModelRows just added: for
+// each box its KaiTi-row character, then its print-row character. A sentence without a phrase
+// in it stays black.
+function greyOtherChars(chars, ranges) {
+  if (!ranges.length) return;
+  const inPhrase = i => ranges.some(range => i >= range.start && i < range.end);
+  for (let i = 0; 2 * i < chars.length; i++) {
+    if (!inPhrase(i)) chars[2 * i].color = OTHER_CHARS_GREY;
   }
 }
 
 // items = sentenceItems(entries); options = { box: 15 | 12 | 10, copies: 1–6 }.
 // Returns { boxSize, style, pages, blocks }. Each page lists, in drawing order: crosses
-// (dashed), chars (cell centres), grid (solid), marks (cut lines; "phrase" underlines), texts
+// (dashed), chars (cell centres; in the KaiTi row of a sentence with its phrase, the other
+// characters have color OTHER_CHARS_GREY), grid (solid), marks (cut lines), texts
 // (a label has `runs`: parts with their own font and size).
 export function layoutSentences(items, options = {}) {
   const boxMm = Number(options.box ?? 15);
@@ -341,8 +432,9 @@ export function layoutSentences(items, options = {}) {
       out.grid.push({ x1: x, y1: top, x2: x, y2: top - rows * box });
     }
     // The sentence: KaiTi row, print row (and so on for a long one), each mark in its own box.
+    const first = out.chars.length;
     addModelRows(out, text, x0, top, box, columns);
-    for (const range of item.underline || []) addUnderline(out, range, x0, top, box, columns);
+    greyOtherChars(out.chars.slice(first), item.underline || []);
 
     blocks.push({ page: pages.length - 1, gridTopMm, rows, copies, lines });
     lastBottom = gridTopMm + rows * boxMm;

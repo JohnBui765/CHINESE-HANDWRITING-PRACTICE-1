@@ -108,7 +108,7 @@ export async function drawSheet(layout, fontBytes, title = 'Hanzi Grid', options
         y: c.cy - 0.36 * size,
         size,
         font,
-        color: black,
+        color: c.color ? colour(c.color) : black,   // a sentence sheet's KaiTi row greys the words around its phrase
       });
     }
 

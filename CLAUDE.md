@@ -67,9 +67,9 @@ part they share written once. `js/ask.js` decides which boxes go together and jo
 - **Boxes, the reply goes to the Words tab:**
   - **Words** (`prompts/worksheet.txt`) · **Check the part of speech and meaning already
     there** (new) · **Example sentences** (per word 1/2/3 = `exampleCount`, HSK level =
-    `exampleLevel`, 1 or 2 lines = `exampleLines`; the length also follows the sentence sheet's
-    box size on tab 2) · **Sentences of the text** (`prompts/sentences.txt`) · **Fill in
-    missing** part of speech, pinyin, meaning (`prompts/pinyin-meaning.txt`, My list only).
+    `exampleLevel`, and the length: **each its own length** (the default) or **all 1 line** /
+    **all 2 lines** = `exampleLines`, see "A length for each example sentence") · **Sentences
+    of the text** (`prompts/sentences.txt`) · **Fill in missing** part of speech, pinyin, meaning (`prompts/pinyin-meaning.txt`, My list only).
   - With My pages, Check and Example sentences need Words (greyed with "Tick Words first").
     With My list, Check needs Fill in; Example sentences works alone (`prompts/examples.txt`).
 - **Boxes, the reply goes to the Passage tab:** **Copy the text onto 稿纸** (My pages,
@@ -120,10 +120,26 @@ that can have it (`entry.changes`, kept in localStorage, not in a saved list):
 **The Print tick.** Every example sentence on the check screen has a **Print** tick (on when
 read). Only ticked sentences go on the sentence sheet (`printedExamplesOf`), and the first ticked
 short one is the one under its word on the large-box sheet. An unticked one is shown struck
-through; tab 2 says "2 of 3 example sentence(s) have their Print tick on". A saved list marks an
+through; tab 2 says "2 of 3 example sentence(s) have their Print tick on". **Print example
+sentence 1, 2, 3** on tab 2 (ticks + **Apply to every word**, `printByPlace`) sets every word's
+ticks at once by place; single ticks still change afterwards. A saved list marks an
 unticked sentence with a last column `not printed` (`= 她是我的女朋友。 | … | … | not printed`);
 a list without the mark prints every sentence, as before. Tab 3 shows every line and drops the
 mark.
+
+**A length for each example sentence** (built December 2026, the owner's decision). In Ask an
+AI the length list has **Each its own length** (`exampleLengthMode: 'each'`, the default),
+**All 1 line** and **All 2 lines** (`'same'` with `exampleLines`, the old way, kept so all three
+can be short or all long for writing practice). With each its own, one list per sentence
+(`exampleLengths`, default short, medium, long) sets **Short** (up to 12 boxes; asked 6–11),
+**Medium** (13–20; asked 14–19) or **Long** (21–30; asked 22–29), the same at every box size
+(`lengthBoxes`, `lengthValues`). A sentence's place is its order under its word. Every example
+prompt says the first sentence shows the word in its most common, natural use. The prompt files
+have `{LENGTH}` and `{LENGTH_CHECK}` where the numbers were (`lineValues` gives the old wording).
+With My list a word says which lengths it still needs: `女朋友 (2: medium, long)`
+(`needLabels`). A reply's sentence that is not of its place's length is not taken in and is
+named (`dropOffLengthExamples`; the places start after the sentences the word has); on the
+sentence sheet the check screen marks one that is not its place's length (orange).
 
 **Reading a reply:** an example line that an AI puts after a word's character lines still goes
 to the word (in an AI reply only; in a saved list, `= ` under a `> ` line belongs to that part).
@@ -647,7 +663,8 @@ repeated words were removed; how many repeats are grey.
   and its settings under the box: the **length of each sentence** (`exampleLines`: 1 line or 2 lines), the **example sentences per phrase**
   (`exampleCount`: 1–3, default 1) and the level (`exampleLevel`, HSK 1–6). Tab 1 says what it
   asks for. It copies `prompts/examples.txt` with its numbers filled in (`{LEVEL}` = "HSK n",
-  `{MIN}`–`{MAX}` boxes, never more than `{LIMIT}`, rows of `{ROW}` boxes, English of at most
+  `{LENGTH}` and `{LENGTH_CHECK}`: the length rule, e.g. `{MIN}`–`{MAX}` boxes, never more than `{LIMIT}` with all 1 or 2
+  lines, or one length per sentence; rows of `{ROW}` boxes, English of at most
   `{WORDS}` words: 10 for 1 line, 20 for 2), plus every word (depth 0, not a sentence) that has
   fewer sentences than chosen where it is printed (where it first appears, which may be a line
   under another word, or a "Print again" copy), once each, with how many it still needs:
@@ -879,7 +896,7 @@ written for above it, then copies of the empty rows. No word blocks and no chara
 ```
 请问   qǐngwèn   - excuse me; may I ask        label: the phrase in KaiTi 18 pt, then its pinyin
 ┌────┬────┬────┬────┬ … ┐                     and "- meaning" in the print font, 12 pt
-│ 请 │ 问 │ ， │ 您 │   │   KaiTi row (the phrase's boxes underlined)
+│ 请 │ 问 │ ， │ 您 │   │   KaiTi row (the phrase black, the rest 70% grey)
 │ 请 │ 问 │ ， │ 您 │   │   print row
 │    │    │    │    │   │   copies: empty rows
 └────┴────┴────┴────┴ … ┘
@@ -899,13 +916,16 @@ Qǐngwèn, nín shì Zhōngguó rén ma?   - Excuse me, are you Chinese?
   A sentence's chunks are shown in KaiTi only: with their pinyin and meanings, a sentence of
   nine chunks got a label of 4 pt (the sentence's own pinyin and English are under the grid). A
   chunk that is also the word the sentence was written for keeps its place and gets that word's
-  pinyin, meaning and underline.
+  pinyin, meaning and black boxes.
   The whole label shrinks to fit 180 mm. A sentence without phrases has no label.
-- **Underline:** the boxes of an example sentence's phrase (its Chinese characters, first place
-  where they appear) get a black 1.5 pt line in the KaiTi row, 0.08 box above the row's bottom,
-  0.1 box in from the first and last box; one piece per line when the phrase carries on. Chunks
-  are not underlined (together they are usually the whole sentence). A sentence that does not
-  contain its phrase has no underline (the check screen already warns).
+- **The phrase stands out by grey** (the owner's decision, December 2026, after trying an
+  underline, a thin underline in both rows, grey boxes, bold and slanted): in the KaiTi row the
+  boxes of an example sentence's phrase (its Chinese characters, first place where they appear;
+  `underline` in `sentenceItems`) stay black and every other character and punctuation mark is
+  70% grey (`OTHER_CHARS_GREY` = `#4d4d4d`, a char's `color` in the layout). The print row stays
+  black. Chunks are not marked (together they are usually the whole sentence), and a sentence
+  that does not contain its phrase stays all black (the check screen already warns). No
+  underline any more.
 - **Boxes:** setting `sentenceBox`: 15 mm (the default; 12 per row), 12 mm (15 per row) or 10 mm
   (18 per row); the grid is always 180 mm wide, from x = 15 mm. Lines and crosses as on the
   large-box sheet; characters 0.8 × box, centred in their own cells. A sentence longer than a
@@ -952,7 +972,9 @@ Qǐngwèn, nín shì Zhōngguó rén ma?   - Excuse me, are you Chinese?
 localStorage `chinese-handwriting-practice-1.settings`: default empty rows (3), box size (small),
 sheet type (grid), practice box size (14), rounds (3), example sentence level (`exampleLevel`, 1
 = HSK 1), sentence sheet box size (`sentenceBox`, 15) and copies (`sentenceCopies`, 2), example
-sentences per phrase (`exampleCount`, 1) and their length (`exampleLines`, 1 line), and the
+sentences per phrase (`exampleCount`, 1) and their length (`exampleLengthMode`: `each`, with
+`exampleLengths` short, medium, long; or `same`, with `exampleLines`, 1 line), the ticks of
+"Print example sentence 1, 2, 3" (`printExamples`, all on), and the
 handwriting font (`kaiFont`: `kaiti`, or `ukai` for the backup). Tab 3: `passageBox` (10, 12 or
 8.5), `passageColour` (`colour` or `bw`), `passageParts` (`{ practice, key }`, both true), and the
 write prompt's `passageLevel` (1–6), `passageLength` (100, 150, 200, 300; default 150) and
@@ -999,7 +1021,7 @@ the reply format, `toPassageText`), read again at start.
 - `prompts/worksheet.txt`: the AI prompt for words + characters. `prompts/sentences.txt`: the
   AI prompt for sentences + chunks. `prompts/pinyin-meaning.txt`: the AI prompt for pinyin and
   meanings. `prompts/examples.txt`: the AI prompt for example sentences (the app fills in its
-  numbers: `{LEVEL}`, `{MIN}`, `{MAX}`, `{LIMIT}`, `{ROW}`, `{WORDS}`).
+  numbers: `{LEVEL}`, `{LENGTH}`, `{LENGTH_CHECK}`, `{ROW}`, `{WORDS}`).
   `prompts/passage-write.txt` and `prompts/passage-copy.txt`: tab 3's two prompts (write a
   passage, with `{LEVEL}`, `{MIN}`, `{MAX}`, `{PARAGRAPHS}`, `{TOPIC}`; copy a textbook text).
   `prompts/worksheet-sentences.txt` (Words + Sentences ticked) and `prompts/pinyin-examples.txt`
@@ -1141,7 +1163,8 @@ sentenceItems(entries)      // -> [{ text, pinyin, meaning, phrases: [{ word, pi
                             //      underline: [{ start, end }] }]: every different sentence once
 layoutSentences(items, { box, copies }) // box = 15 | 12 | 10 (mm), copies 1–6 -> the same shape as
                             // layoutSheet; a label text has `runs` (parts with their own font
-                            // and size); marks of kind "phrase" are the phrase underlines
+                            // and size); in the KaiTi row the characters around the phrase have
+                            // color OTHER_CHARS_GREY (draw.js draws a char's own color)
 sentenceColumns(box), sentenceLines(text, box), textLineCount(text), maxCopies(text, box)
 clampCopies(copies), copiesFor(text, box, copies), sentenceTooLong(text, box)
 labelRuns(phrases), underText(item) // the label's parts; the pinyin / English line(s) under the grid
@@ -1149,6 +1172,10 @@ SENTENCE_BOXES, DEFAULT_COPIES, MOST_COPIES, ONE_LINE_BOXES // [15, 12, 10], 2, 
 askedLength(box, lines), mostBoxes(box, lines) // what the prompt asks for ({ min, max }); the most that fit
 fitProblem(text, box, lines)       // -> why a sentence does not fit (e.g. "20 boxes need 2 lines of 18"), or ''
 dropUnfitExamples(entries, box, lines) // -> { entries, dropped, count }: sentences that do not fit taken out
+EXAMPLE_LENGTHS, DEFAULT_LENGTHS, lengthBoxes(name), cleanLengths(lengths), lengthAt(lengths, k) // short/medium/long
+lengthProblem(text, name)          // -> why a sentence is not of that length, or ''
+dropOffLengthExamples(entries, lengths, startOf) // a reply's sentences not of their place's length taken out
+lengthValues(lengths, count, list), lineValues(box, lines) // -> { LENGTH, LENGTH_CHECK, WORDS } for the prompts
 
 // js/ask.js: no browser APIs (Ask an AI)
 ASK_BOXES, ASK_SOURCES            // the 7 boxes; 'pages' | 'list' | 'nothing'
@@ -1162,7 +1189,7 @@ readAddition(text), fillPlaceholders(text, values), isPromptPieceError(error)
 printedExamplesOf(entry)          // (extract.js) the example sentences whose Print tick is on
 
 // js/pinyin.js and js/listedit.js: no browser APIs
-listAskPrompt(texts, entries, ticks, count, values) // -> the My list prompt with the list, or ''
+listAskPrompt(texts, entries, ticks, count, values, lengths) // -> the My list prompt with the list, or ''
 checkPromptLines(entries, need)    // -> the list for the Check box (every line with what it has)
 attachChanges(entries, changes, pending), resolveChange(entries, index, field, use), pendingChanges(entries)
 splitPinyin(pinyin, word)          // -> one syllable per character, or null
@@ -1178,7 +1205,9 @@ pinyinFits(pinyin, chars), sentencePinyinFits(pinyin, chars) // the Pinyin check
 pinyinPrompt(promptText, entries)  // -> the prompt + the words that need help, or ''
 isPinyinPromptExample(incoming, entries) // -> true when the reply only repeats the example
 sentencesNeeded(entries, count)    // -> Map word -> how many sentences it still needs
-examplePrompt(promptText, entries, count, values) // -> the prompt with its {PLACEHOLDERS} filled in
+needLabels(need, count, lengths)   // -> the same Map with "2: medium, long" when each sentence has its own length
+printByPlace(entries, ticks)       // -> { entries, printed, total }: Print ticks set by place (tab 2's Apply)
+examplePrompt(promptText, entries, count, values, lengths) // -> the prompt with its {PLACEHOLDERS} filled in
                                    //    + "word (n)" lines, or ''
 upgradeEntries(entries)            // -> a list kept by an older version, with `examples` lists
 isExamplePromptExample(incoming, entries) // -> true when the reply only repeats its example
@@ -1340,6 +1369,11 @@ Test each of these and report the results in the assessment:
    read, shown as orange notes (OK, or Use the AI's / Keep mine for a list) and skipped by older
    readers and tab 3; the Print tick decides which example sentences print and is saved as
    `not printed`.
+18. Example sentences by length and place: each its own length (short, medium, long, changeable)
+   or all 1 / all 2 lines; the prompt asks each place its length and a list word names the
+   lengths it still needs; a reply's sentence of the wrong length is left out and named; "Print
+   example sentence 1, 2, 3" + Apply sets every word's Print ticks; on the sentence sheet the
+   phrase is black in the KaiTi row and the rest 70% grey.
 
 ## Out of scope for v1
 

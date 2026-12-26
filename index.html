@@ -62,11 +62,32 @@
             <option value="5">HSK 5</option>
             <option value="6">HSK 6</option>
           </select>
-          <label for="example-lines" class="visually-hidden">Length of each sentence</label>
+          <label for="example-lines" class="visually-hidden">Length of the sentences</label>
           <select id="example-lines">
-            <option value="1">1 line each</option>
-            <option value="2">2 lines each</option>
+            <option value="each">Each its own length</option>
+            <option value="1">All 1 line</option>
+            <option value="2">All 2 lines</option>
           </select>
+          <div id="example-lengths" class="ask-lengths">
+            <span id="example-length-row-1"><label for="example-length-1">Sentence 1</label>
+            <select id="example-length-1">
+              <option value="short">Short</option>
+              <option value="medium">Medium</option>
+              <option value="long">Long</option>
+            </select></span>
+            <span id="example-length-row-2"><label for="example-length-2">Sentence 2</label>
+            <select id="example-length-2">
+              <option value="short">Short</option>
+              <option value="medium">Medium</option>
+              <option value="long">Long</option>
+            </select></span>
+            <span id="example-length-row-3"><label for="example-length-3">Sentence 3</label>
+            <select id="example-length-3">
+              <option value="short">Short</option>
+              <option value="medium">Medium</option>
+              <option value="long">Long</option>
+            </select></span>
+          </div>
           <p id="example-settings" class="hint"></p>
         </div>
         <label class="choice" id="ask-row-sentences"><input type="checkbox" id="ask-sentences">
@@ -167,6 +188,14 @@
         <h2>Make sheet</h2>
         <p id="sheet-summary"></p>
         <p id="example-note" class="hint"></p>
+        <div class="setting print-examples" id="print-examples" hidden>
+          <span>Print example sentence</span>
+          <label class="tick"><input type="checkbox" id="print-example-1"> 1</label>
+          <label class="tick"><input type="checkbox" id="print-example-2"> 2</label>
+          <label class="tick"><input type="checkbox" id="print-example-3"> 3</label>
+          <button type="button" id="print-examples-apply" class="quiet">Apply to every word</button>
+          <p id="print-examples-message" class="hint" role="status" aria-live="polite"></p>
+        </div>
         <fieldset id="kai-font">
           <legend>Handwriting font</legend>
           <label class="choice"><input type="radio" name="kai-font" value="kaiti">

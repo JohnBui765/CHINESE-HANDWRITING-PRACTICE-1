@@ -249,3 +249,15 @@ legend { font-weight: 600; padding: 0 4px; }
 .print-tick { display: inline-flex; gap: 6px; align-items: center; font-weight: normal; margin: 0 8px 0 0; min-height: 32px; }
 .print-tick input { width: 20px; height: 20px; }
 .word .example.not-printed .example-zh { color: var(--muted); text-decoration: line-through; }
+/* Ask an AI: a length for each example sentence (Short, Medium, Long). */
+.ask-lengths { display: flex; flex-wrap: wrap; gap: 8px 14px; flex-basis: 100%; }
+.ask-lengths > span { display: inline-flex; align-items: center; gap: 6px; }
+.ask-lengths[hidden], .ask-lengths > span[hidden] { display: none; }
+/* Tab 2: which example sentences print, for every word at once. */
+.print-examples { margin: 10px 0; }
+.print-examples .tick { display: inline-flex; gap: 6px; align-items: center; min-height: 44px; font-weight: normal; }
+.print-examples .tick input { width: 22px; height: 22px; }
+.print-examples .hint { flex-basis: 100%; margin: 0; }
+.print-examples .hint:empty { display: none; }
+.print-examples[hidden] { display: none; }
+.print-examples .tick[hidden] { display: none; }

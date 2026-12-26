@@ -8,7 +8,10 @@ const PREFIX = 'chinese-handwriting-practice-1.';
 //   "sentences" (each sentence with its phrase above it, then copies)
 // sentenceBox: the sentence sheet's box size in mm (15, 12 or 10); sentenceCopies: 1-6
 // "Copy AI prompt: example sentences" asks for: exampleCount sentences per phrase (1-3) at
-// level exampleLevel (HSK 1-6), each fitting exampleLines lines (1 or 2) of sentenceBox boxes
+// level exampleLevel (HSK 1-6). exampleLengthMode "each": each sentence of a word has its own
+// length, exampleLengths (short, medium or long, in order); "same": every sentence fits
+// exampleLines lines (1 or 2) of sentenceBox boxes
+// printExamples: the ticks of "Print example sentence 1, 2, 3" on tab 2 (Apply sets every word)
 // kaiFont: the handwriting font, "kaiti" (Windows' KaiTi from this computer) or "ukai" (the
 //   app's backup font); see kai-font.js
 // Tab 3 (passage): passageBox 10, 12 or 8.5 (mm); passageColour "colour" or "bw";
@@ -17,6 +20,7 @@ const PREFIX = 'chinese-handwriting-practice-1.';
 export const DEFAULT_SETTINGS = {
   defaultRows: 3, boxSize: 'small', sheetType: 'grid', practiceBox: 14, rounds: 3, exampleLevel: 1,
   sentenceBox: 15, sentenceCopies: 2, exampleLines: 1, exampleCount: 1, kaiFont: 'kaiti',
+  exampleLengthMode: 'each', exampleLengths: ['short', 'medium', 'long'], printExamples: [true, true, true],
   passageBox: 10, passageColour: 'colour', passageParts: { practice: true, key: true }, passageLevel: 1,
   passageLength: 150, passageTopic: '',
 };

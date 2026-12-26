@@ -1,5 +1,6 @@
 // Tests for Ask an AI (js/ask.js) and the pieces it needs elsewhere: change lines, the Print
 // tick of example sentences, the list prompt with the Check box (listedit.js).
+import { lineValues, lengthValues } from '../js/sentence-sheet.js';
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -23,7 +24,8 @@ const TEXTS = {
   addExamples: read('add-examples.txt'), addCheckPages: read('add-check-pages.txt'), pinyin: read('pinyin-meaning.txt'),
   examples: read('examples.txt'), pinyinExamples: read('pinyin-examples.txt'), addCheckList: read('add-check-list.txt'),
 };
-const VALUES = { COUNT: 3, LEVEL: 'HSK 1', MIN: 7, MAX: 14, LIMIT: 15, ROW: 15, WORDS: 10 };
+// The example sentences: every sentence on 1 line of 12 mm boxes (7–14 boxes, never more than 15).
+const VALUES = { ...lineValues(12, 1), COUNT: 3, LEVEL: 'HSK 1', ROW: 15 };
 const ticks = list => Object.fromEntries(ASK_BOXES.map(box => [box, list.includes(box)]));
 const entry = (word, pinyin = '', meaning = '', more = {}) => ({
   word, pinyin, said: '', partOfSpeech: '', meaning, page: null, unsure: false, compare: null, other: '', depth: 0, rows: 3, ...more,

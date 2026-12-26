@@ -11,12 +11,12 @@ THE SENTENCE
 3. Use the word exactly as it is written in the list, in one piece, in its most common
    meaning. Never change, split or replace its characters.
 4. Length: each Chinese character is one box, and so is each punctuation mark. The learner
-   copies each sentence by hand in rows of {ROW} boxes. Each sentence has {MIN} to {MAX} boxes,
-   never more than {LIMIT}: a longer one puts a box or two on an extra row and wastes paper. If
+   copies each sentence by hand in rows of {ROW} boxes. {LENGTH} If
    a natural sentence is too short, add a natural detail (a time, a place, a person); never add
    filler words. Two short parts joined with a comma are fine.
 5. Different: the sentences of one word show it in different situations (for example a
-   statement, a question, a sentence with 不 or 没). Do not only swap one word.
+   statement, a question, a sentence with 不 or 没). Do not only swap one word. The first
+   sentence shows the word in its most common, natural use.
 6. Simplified characters and Chinese punctuation; end with 。？ or ！. Write numbers in
    Chinese characters (三, not 3).
 
@@ -53,8 +53,7 @@ OUTPUT: reply with ONLY one code block in exactly this format, nothing before or
 
 CHECK
 - Every word of the list is there, in order, with as many sentence lines as its number.
-- Count the boxes of every sentence, one character or mark at a time: {MIN} to {MAX}, never
-  more than {LIMIT}. Rewrite any sentence outside that.
+- Count the boxes of every sentence, one character or mark at a time: {LENGTH_CHECK}. Rewrite any sentence outside that.
 - Each sentence contains its word unchanged, and the sentences of one word are different.
 - Each sentence's pinyin has one syllable for each character (哪儿 nǎr: one for two).
 

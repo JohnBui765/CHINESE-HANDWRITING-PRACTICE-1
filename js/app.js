@@ -13,7 +13,8 @@ import { layoutSheet, emptyRows, modelLines, tooLongForPage, exampleUnderline, e
 import { layoutPractice, practiceTooLong } from './practice.js';
 import {
   sentenceItems, layoutSentences, sentenceTooLong, clampCopies, ONE_LINE_BOXES, sentenceColumns, askedLength, mostBoxes,
-  fitProblem, dropUnfitExamples,
+  fitProblem, dropUnfitExamples, lengthProblem, lengthAt, lengthBoxes, cleanLengths, lengthValues, lineValues,
+  dropOffLengthExamples, EXAMPLE_LENGTHS,
 } from './sentence-sheet.js';
 import { loadSettings, saveSettings, loadCurrent, saveCurrent, saveFile, copyText as copyToClipboard } from './store.js';
 import { makePdf as makePdfInWorker } from './pdf-maker.js';
@@ -22,7 +23,7 @@ import { passagePrompt } from './passage.js';
 import { ASK_BOXES, defaultTicks, askAvailable, tickBox, askTarget, pagesPrompt, isPromptPieceError } from './ask.js';
 import { KAI_FONT_NAMES, canReadComputerFonts, computerFontPermission, readKaiTi } from './kai-font.js';
 import {
-  splitEntries, canSplit, unsplit, deleteEntry, moveEntry, repeatFlags, printedEntries, partIndexes, groupEnd,
+  splitEntries, canSplit, unsplit, deleteEntry, moveEntry, repeatFlags, printByPlace, printedEntries, partIndexes, groupEnd,
   allInList, fillIn, isPinyinPromptExample, isExamplePromptExample, isFillPromptExample, dropLongExamples,
   pinyinFits, sentencePinyinFits, upgradeEntries, listAskPrompt, pinyinPromptCount, sentencesNeeded,
   attachChanges, resolveChange, pendingChanges,
@@ -214,6 +215,11 @@ function checkExample(entry, sentence, k, total, warnings, errors, first) {
   }
   if (boxes > EXAMPLE_MAX_BOXES) {
     fail(`The example sentence has ${boxes} boxes, more than ${EXAMPLE_MAX_BOXES}: empty it with Edit and ask the AI for a new one`);
+  } else if (onSentenceSheet && eachOwnLength()) {
+    // Each sentence of a word has its own length (short, medium, long, by its place).
+    const name = lengthAt(settings.exampleLengths, k);
+    const problem = lengthProblem(text, name);
+    if (problem) warn(`Not ${name} (${problem}): empty it with Edit and ask the AI for a new one, or change its length in Ask an AI`);
   } else if (onSentenceSheet) {
     // A sentence that does not fit the chosen lines of boxes wastes a row in every copy.
     const problem = fitProblem(text, settings.sentenceBox, settings.exampleLines);
@@ -448,6 +454,7 @@ function renderSheetTab() {
     radio.checked = Number(radio.value) === settings.sentenceBox;
   }
   $('sentence-message').textContent = sentenceSheetHint();
+  renderPrintExamples();
   $('grid-options').hidden = practice || sentences;
   $('practice-options').hidden = !practice;
   $('sentence-options').hidden = !sentences;
@@ -497,9 +504,43 @@ function sheetProblem() {
 
 // How long the example sentences that Ask an AI asks for are, from the sentence sheet's box size.
 function exampleSettingsText() {
+  if (eachOwnLength()) {
+    const names = cleanLengths(settings.exampleLengths).slice(0, settings.exampleCount);
+    const range = name => { const { min, max } = lengthBoxes(name); return min === 1 ? `up to ${max}` : `${min}\u2013${max}`; };
+    return names.map((name, k) => `Sentence ${k + 1}: ${name}, ${range(name)} boxes`).join(' \u00b7 ') +
+      '. The first is the word\u2019s most common, natural use.';
+  }
   const { min, max } = askedLength(settings.sentenceBox, settings.exampleLines);
   return `${min}\u2013${max} boxes each, to fit the sentence sheet\u2019s ${settings.sentenceBox} mm boxes on ` +
     `${linesText(settings.exampleLines)} (box size on the Sheet tab).`;
+}
+
+// Tab 2: "Print example sentence 1, 2, 3", shown when the list has example sentences. Only
+// the places some word has are offered (a list with at most 2 sentences a word shows 1 and 2).
+function renderPrintExamples() {
+  const most = list.entries.reduce((n, entry) => Math.max(n, examplesOf(entry).length), 0);
+  $('print-examples').hidden = most === 0;
+  const ticks = Array.isArray(settings.printExamples) ? settings.printExamples : [true, true, true];
+  for (let k = 0; k < 3; k++) {
+    $(`print-example-${k + 1}`).checked = ticks[k] !== false;
+    $(`print-example-${k + 1}`).closest('label').hidden = k >= most;
+  }
+}
+
+function applyPrintExamples() {
+  const ticks = [1, 2, 3].map(k => $(`print-example-${k}`).checked);
+  settings.printExamples = ticks;
+  saveSettings(settings);
+  const result = printByPlace(list.entries, ticks);
+  list.entries = result.entries;
+  listChanged();
+  const most = list.entries.reduce((n, entry) => Math.max(n, examplesOf(entry).length), 0);
+  const places = ticks.map((on, k) => (on && k < most ? k + 1 : 0)).filter(Boolean);
+  const named = places.length > 1 ? `${places.slice(0, -1).join(', ')} and ${places[places.length - 1]}` : String(places[0]);
+  $('print-examples-message').textContent = places.length
+    ? `Every word now prints example sentence ${named}: ${result.printed} of ${result.total} sentence(s). ` +
+      'You can still change a single Print tick on the Words tab.'
+    : 'No example sentence prints now. Tick a number and press Apply again to print some.';
 }
 
 // Tab 2, sentence sheet: how many example sentences are ticked to print.
@@ -663,11 +704,16 @@ function useResult(result, second = null) {
   if (filling) {
     // A reply to the example sentences prompt: a sentence that does not fit the sentence sheet's
     // box size and lines is not taken in either, so the prompt asks for a new one.
-    const unfit = dropUnfitExamples(entries, settings.sentenceBox, settings.exampleLines);
+    // With a length for each sentence, a sentence is checked against the length of its place
+    // (after the sentences its word already has).
+    const unfit = eachOwnLength()
+      ? dropOffLengthExamples(entries, settings.exampleLengths, word => sentencesHad(word))
+      : dropUnfitExamples(entries, settings.sentenceBox, settings.exampleLines);
     entries = unfit.entries;
     if (unfit.count) {
-      longNote += ` ${unfit.count} example sentence(s) did not fit ${settings.sentenceBox} mm boxes on ` +
-        `${linesText(settings.exampleLines)} and were not added (${unfit.dropped.join(', ')})${again}`;
+      const what = eachOwnLength() ? 'were not of the length asked for their place'
+        : `did not fit ${settings.sentenceBox} mm boxes on ${linesText(settings.exampleLines)}`;
+      longNote += ` ${unfit.count} example sentence(s) ${what} and were not added (${unfit.dropped.join(', ')})${again}`;
     }
     const filled = fillIn(list.entries, entries, settings.exampleCount);
     // The AI's change lines (the Check box) wait for the owner's choice on each word.
@@ -767,14 +813,31 @@ function askMessage(text, kind = '') {
 
 // The numbers the example sentences prompt asks for: from the settings in Ask an AI and the
 // sentence sheet's box size.
-function exampleValues() {
+function exampleValues(list = false) {
   const box = settings.sentenceBox;
-  const lines = settings.exampleLines;
-  const { min, max } = askedLength(box, lines);
-  return {
-    COUNT: settings.exampleCount, LEVEL: `HSK ${settings.exampleLevel}`, MIN: min, MAX: max,
-    LIMIT: mostBoxes(box, lines), ROW: sentenceColumns(box), WORDS: lines === 2 ? 20 : 10,
-  };
+  const length = eachOwnLength()
+    ? lengthValues(settings.exampleLengths, settings.exampleCount, list)
+    : lineValues(box, settings.exampleLines);
+  return { ...length, COUNT: settings.exampleCount, LEVEL: `HSK ${settings.exampleLevel}`, ROW: sentenceColumns(box) };
+}
+
+// How many example sentences the list already has for `word` (where it is printed): a reply's
+// sentences for it take the places after those.
+function sentencesHad(word) {
+  const repeats = repeatFlags(list.entries);
+  const index = list.entries.findIndex((entry, i) => entry.word === word && !repeats[i]);
+  return index < 0 ? 0 : examplesOf(list.entries[index]).length;
+}
+
+// Ask an AI, example sentences: true when each sentence of a word has its own length (short,
+// medium, long); false when they all fit 1 line or 2 lines of the sentence sheet's boxes.
+function eachOwnLength() {
+  return settings.exampleLengthMode !== 'same';
+}
+
+// The lengths the prompt asks for, or null when every sentence is 1 or 2 lines.
+function askedLengths() {
+  return eachOwnLength() ? cleanLengths(settings.exampleLengths) : null;
 }
 
 // The box names, short, for the line at the top of the area.
@@ -813,7 +876,13 @@ function renderAsk() {
   }
   $('example-count').value = String(settings.exampleCount);
   $('example-level').value = String(settings.exampleLevel);
-  $('example-lines').value = String(settings.exampleLines);
+  $('example-lines').value = eachOwnLength() ? 'each' : String(settings.exampleLines);
+  const lengths = cleanLengths(settings.exampleLengths);
+  for (let k = 0; k < 3; k++) {
+    $(`example-length-${k + 1}`).value = lengths[k];
+    $(`example-length-row-${k + 1}`).hidden = !eachOwnLength() || k >= settings.exampleCount;
+  }
+  $('example-lengths').hidden = !eachOwnLength();
   $('example-settings').textContent = exampleSettingsText();
   $('passage-level').value = String(settings.passageLevel);
   $('passage-length').value = String(settings.passageLength);
@@ -870,7 +939,7 @@ function copyAsk() {
         askMessage('Your list is empty. Read your pages or a list first.', 'problem');
         return;
       }
-      text = listAskPrompt(promptFiles, list.entries, askTicks, settings.exampleCount, exampleValues());
+      text = listAskPrompt(promptFiles, list.entries, askTicks, settings.exampleCount, exampleValues(true), askedLengths());
       if (!text) {
         askMessage('Nothing to ask about: every word already has what the ticked boxes ask for.', 'ok');
         return;
@@ -1377,11 +1446,24 @@ function wireUp() {
     saveSettings(settings);
     renderAsk();
   });
+  $('print-examples-apply').addEventListener('click', applyPrintExamples);
+  for (let k = 1; k <= 3; k++) $(`print-example-${k}`).addEventListener('change', () => { $('print-examples-message').textContent = ''; });
   $('example-lines').addEventListener('change', () => {
-    settings.exampleLines = $('example-lines').value === '2' ? 2 : 1;
+    const value = $('example-lines').value;
+    settings.exampleLengthMode = value === 'each' ? 'each' : 'same';
+    if (value !== 'each') settings.exampleLines = value === '2' ? 2 : 1;
     saveSettings(settings);
     listChanged();   // the check screen shows which sentences no longer fit
   });
+  for (let k = 0; k < 3; k++) {
+    $(`example-length-${k + 1}`).addEventListener('change', () => {
+      const lengths = cleanLengths(settings.exampleLengths);
+      lengths[k] = $(`example-length-${k + 1}`).value;
+      settings.exampleLengths = cleanLengths(lengths);
+      saveSettings(settings);
+      listChanged();
+    });
+  }
   $('clear-list').addEventListener('click', () => {
     if (list.entries.length && !window.confirm('Remove all words from the list?')) return;
     list = { name: '', entries: [], notices: [] };

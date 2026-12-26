@@ -228,30 +228,3 @@ legend { font-weight: 600; padding: 0 4px; }
 /* A sentence is long: the preview takes the whole width, the print form under the KaiTi. */
 .word.passage-row { grid-template-columns: 1fr; }
 .word.passage-row .preview { grid-row: auto; flex-direction: column; gap: 2px; }
-
-/* The header's Settings button and the settings window (the handwriting font, used on all tabs). */
-.title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
-.title-row h1 { margin: 0; }
-.settings-button { min-height: 40px; padding: 6px 12px; }
-.settings-dialog {
-  width: min(560px, calc(100vw - 24px));
-  background: var(--card);
-  color: var(--text);
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  padding: 16px;
-}
-.settings-dialog::backdrop { background: rgb(0 0 0 / 0.5); }
-.settings-dialog h2 { margin: 0 0 8px; font-size: 1.1rem; }
-
-/* Card ① "Ask an AI": one chip per kind of prompt, the chosen one filled. */
-.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 10px; }
-.chip { border-radius: 999px; }
-.chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
-.step {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 1.5em; height: 1.5em; margin-right: 4px;
-  border: 1.5px solid currentColor; border-radius: 50%;
-  font-size: 0.85em;
-}
-.muted { color: var(--muted); font-weight: normal; }

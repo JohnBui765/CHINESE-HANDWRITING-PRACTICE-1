@@ -36,12 +36,9 @@ import { readPartOfSpeech, isPartOfSpeechAbbreviation } from './parts-of-speech.
 // The format examples of prompts/worksheet.txt (words) and prompts/sentences.txt.
 // If the owner changes an example in a prompt, change it here too
 // (tests in tests/extract.test.js check that they match).
-// The third is prompts/worksheet-sentences.txt (both ticked under "Copy from my pages"): the
-// words and sentences of the first two, page by page.
 export const PROMPT_EXAMPLES = [
   ['他', '你好', '奶奶', '看', '不客气', '一起', '李小雨', '老师'],
   ['你好！', '我叫李小雨。', '我买一本书。', '不客气。'],
-  ['他', '你好', '奶奶', '看', '你好！', '我叫李小雨。', '不客气', '一起', '李小雨', '老师', '我买一本书。', '不客气。'],
 ];
 
 // Every prompt has this line above its format example. A pasted text that has it is the prompt

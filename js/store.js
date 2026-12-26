@@ -11,9 +11,7 @@ const PREFIX = 'chinese-handwriting-practice-1.';
 // level exampleLevel (HSK 1-6), each fitting exampleLines lines (1 or 2) of sentenceBox boxes
 // kaiFont: the handwriting font, "kaiti" (Windows' KaiTi from this computer) or "ukai" (the
 //   app's backup font); see kai-font.js
-// Card 1 "Ask an AI" on tab 1: askWords "pages" (Copy from my pages) or "fill" (Fill in my
-//   list), and the tick boxes of each: askPages { words, sentences }, askFill { pinyin, examples }
-// Tab 3 (passage): passageAsk "write" or "copy" (the chosen prompt of its card 1); passageBox 10, 12 or 8.5 (mm); passageColour "colour" or "bw";
+// Tab 3 (passage): passageBox 10, 12 or 8.5 (mm); passageColour "colour" or "bw";
 //   passageParts { practice, key }; the write prompt's passageLevel (HSK 1-6), passageLength
 //   (100, 150, 200 or 300 boxes) and passageTopic (text)
 export const DEFAULT_SETTINGS = {
@@ -21,8 +19,6 @@ export const DEFAULT_SETTINGS = {
   sentenceBox: 15, sentenceCopies: 2, exampleLines: 1, exampleCount: 1, kaiFont: 'kaiti',
   passageBox: 10, passageColour: 'colour', passageParts: { practice: true, key: true }, passageLevel: 1,
   passageLength: 150, passageTopic: '',
-  askWords: 'pages', askPages: { words: true, sentences: false }, askFill: { pinyin: true, examples: false },
-  passageAsk: 'write',
 };
 
 // localStorage can be missing or full (private browsing), so every read and write is

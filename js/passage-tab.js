@@ -49,6 +49,12 @@ export function initPassageTab({ settings, fontChars, common, prompts, kaiFont }
     $('passage-message').className = 'message ' + kind;
   }
 
+  // The message line of card 1 "Ask an AI".
+  function askMessage(text, kind = '') {
+    $('passage-ask-message').textContent = text;
+    $('passage-ask-message').className = 'message ' + kind;
+  }
+
   function keep() {
     savePassage(passage ? { name: passage.name, text: toPassageText(passage) } : null);
   }
@@ -108,7 +114,7 @@ export function initPassageTab({ settings, fontChars, common, prompts, kaiFont }
     try {
       const read = await readFile(file);
       if (read.picture) {
-        message('This PDF is a picture, there is no text inside. Use \u201cCopy AI prompt: copy a passage\u201d, then paste the AI\u2019s reply here.', 'problem');
+        message('This PDF is a picture, there is no text inside. Use Ask an AI \u2192 Copy a textbook text \u2192 \u201cCopy prompt\u201d, then paste the AI\u2019s reply here.', 'problem');
         return;
       }
       $('passage-paste').value = read.text;
@@ -120,16 +126,16 @@ export function initPassageTab({ settings, fontChars, common, prompts, kaiFont }
 
   function copyPrompt(which) {
     if (!prompts[which]) {
-      message('The prompt is not loaded yet. Try again in a moment.', 'problem');
+      askMessage('The prompt is not loaded yet. Try again in a moment.', 'problem');
       return;
     }
     const text = which === 'write'
       ? passagePrompt(prompts.write, { level: settings.passageLevel, length: settings.passageLength, topic: settings.passageTopic })
       : prompts.copy;
     const done = which === 'write'
-      ? `AI prompt copied: a passage at HSK ${settings.passageLevel} of about ${settings.passageLength} boxes. Paste it into ChatGPT, Gemini or Claude, then paste the reply above.`
-      : 'AI prompt copied. Paste it into ChatGPT, Gemini or Claude with your textbook pages, then paste the reply above.';
-    copyText(text, $('passage-prompt-box'), () => message(done, 'ok'));
+      ? `AI prompt copied: a passage at HSK ${settings.passageLevel} of about ${settings.passageLength} boxes. Paste it into ChatGPT, Gemini or Claude, then paste the reply below.`
+      : 'AI prompt copied. Paste it into ChatGPT, Gemini or Claude with your textbook pages, then paste the reply below.';
+    copyText(text, $('passage-prompt-box'), () => askMessage(done, 'ok'));
   }
 
   // ---- the check list ----
@@ -166,8 +172,8 @@ export function initPassageTab({ settings, fontChars, common, prompts, kaiFont }
   function render() {
     renderSettings();
     $('passage-font').textContent = kaiFont.active() === 'kaiti'
-      ? 'Handwriting font: KaiTi from this computer (choose it on tab 2).'
-      : 'Handwriting font: UKai, the backup font (choose it on tab 2).';
+      ? 'Handwriting font: KaiTi from this computer (change it in \u2699 Settings, at the top).'
+      : 'Handwriting font: UKai, the backup font (change it in \u2699 Settings, at the top).';
     const list = $('passage-list');
     $('passage-empty').hidden = Boolean(passage);
     $('passage-name').value = passage ? passage.name : '';
@@ -226,6 +232,11 @@ export function initPassageTab({ settings, fontChars, common, prompts, kaiFont }
   }
 
   function renderSettings() {
+    const copy = settings.passageAsk === 'copy';
+    $('passage-ask-write').setAttribute('aria-pressed', String(!copy));
+    $('passage-ask-copy').setAttribute('aria-pressed', String(copy));
+    $('passage-write-panel').hidden = copy;
+    $('passage-copy-panel').hidden = !copy;
     for (const radio of document.querySelectorAll('input[name="passage-box"]')) radio.checked = Number(radio.value) === settings.passageBox;
     for (const radio of document.querySelectorAll('input[name="passage-colour"]')) radio.checked = radio.value === settings.passageColour;
     const { keyPossible } = parts();
@@ -300,8 +311,15 @@ export function initPassageTab({ settings, fontChars, common, prompts, kaiFont }
     event.target.value = '';
     if (file) openFile(file);
   });
-  $('passage-copy-write').addEventListener('click', () => copyPrompt('write'));
-  $('passage-copy-copy').addEventListener('click', () => copyPrompt('copy'));
+  $('passage-copy-prompt').addEventListener('click', () => copyPrompt(settings.passageAsk === 'copy' ? 'copy' : 'write'));
+  for (const [id, value] of [['passage-ask-write', 'write'], ['passage-ask-copy', 'copy']]) {
+    $(id).addEventListener('click', () => {
+      settings.passageAsk = value;
+      saveSettings(settings);
+      askMessage('');
+      renderSettings();
+    });
+  }
   $('passage-select-prompt').addEventListener('click', () => {
     $('passage-prompt-text').focus();
     $('passage-prompt-text').select();

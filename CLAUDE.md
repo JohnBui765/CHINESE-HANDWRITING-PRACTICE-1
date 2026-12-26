@@ -143,7 +143,8 @@ in `docs/passage-tab.md`.
 ## Fonts
 
 - **The handwriting font has two choices** (`js/kai-font.js`, setting `kaiFont`, chosen under
-  "Handwriting font" on tab 2). The choice is used everywhere: the previews on both tabs and
+  "Handwriting font" in **⚙ Settings**, the header button that opens `#settings-dialog`, a
+  `<dialog>`; tab 2 shows the font in use in a line, `#sheet-font`). The choice is used everywhere: the previews on both tabs and
   every PDF.
   - **`kaiti` (default): Windows' own KaiTi (楷体), read from the owner's computer** with the
     browser's Local Font Access (`window.queryLocalFonts()`, Chrome and Edge on a computer only).
@@ -206,6 +207,54 @@ it needs no word list). The labels are short so the three tabs fit one line on a
 phone (ids `tab-words`, `tab-sheet`, `tab-passage`; `showTab(name)`). The layout must work on a
 phone screen (one column, big touch targets) and on a PC.
 
+### Card 1 "Ask an AI" and ⚙ Settings (the owner's decision, December 2026)
+
+The prompts and their settings are in one place on each tab that has prompts, and every tab
+that reads an AI reply works in the same order: **① Ask an AI → ② Paste the AI's reply → ③
+Check → ④ Make PDF** (tab 1's ④ is tab 2). The word cards did not change.
+
+- **Tab 1, card ①** (`.ask-card`): two chips (`#ask-pages`, `#ask-fill`, `aria-pressed`), the
+  chosen chip's tick boxes and one **Copy prompt** button (`#copy-ai-prompt`), its message line
+  `#ask-message` and the copy-fallback box `#prompt-box`.
+  - **Copy from my pages** (`askWords: 'pages'`): tick boxes **Words + characters**
+    (`#tick-words`, default on) and **Sentences + chunks** (`#tick-sentences`), kept in
+    `askPages: { words, sentences }`.
+  - **Fill in my list** (`askWords: 'fill'`): **Pinyin, part of speech & meaning**
+    (`#tick-pinyin`, default on) and **Example sentences** (`#tick-examples`), kept in
+    `askFill: { pinyin, examples }`; each shows how many words need it. The example-sentence
+    settings (`#example-count`, `#example-level`, `#example-lines`: per word, HSK level, 1 or 2
+    lines) sit under Example sentences and show only while it is ticked. The box size of the
+    sentence sheet (`sentenceBox`) stays on tab 2; `#example-settings` says what is asked for.
+  - **One box ticked copies that prompt word for word** (worksheet.txt, sentences.txt,
+    pinyin-meaning.txt or examples.txt, as before). **Both ticked** copy a combined prompt:
+    `prompts/worksheet-sentences.txt` or `prompts/pinyin-examples.txt`. Each keeps every rule of
+    its two prompts word for word (only rule numbers and the lines that speak of both changed;
+    tests check it). No box ticked: a message, nothing copied.
+  - `fillPrompt` (listedit.js) copies the combined fill prompt only when both are needed: when
+    no word needs pinyin it copies examples.txt, when no word needs sentences pinyin-meaning.txt.
+    The combined list is the pinyin prompt's list with ` (n)` after each word that needs n
+    sentences, and such a word on its own line when it needs nothing else
+    (`pinyinPromptLines(entries, need)`). Its reply puts the `= ` lines right under the item,
+    before its `> ` lines (a `= ` line belongs to the line right above it). The readers needed no
+    change: one reply can hold word and sentence lines, or pinyin and `= ` lines.
+  - Its format examples: worksheet-sentences.txt = both examples page by page
+    (`PROMPT_EXAMPLES[2]`, `# total: 12`, word lines first on each page); pinyin-examples.txt =
+    山, 水果 (`> 水`, `> 果`), 猫 (1), 下雨 (2) with `> 下`, `> 雨` (`FILL_PROMPT_EXAMPLE`,
+    `isFillPromptExample`).
+- **Tab 1, card ②**: the paste box, Read text, Open file…, then "Compare with a second AI's
+  reply" folded under the buttons; `#message` for what was read. **Card ③** "Check the list":
+  the list, Split all, Save / Clear / Next, the parts-of-speech key at the bottom.
+- **Tab 2** keeps only what changes the PDF. Under Sentence sheet, **Ask for example
+  sentences** (`#go-ask-examples`) opens tab 1's card ① with Fill in my list and Example
+  sentences ticked.
+- **Tab 3, card ①**: chips **Write a passage** / **Copy a textbook text** (`#passage-ask-write`,
+  `#passage-ask-copy`, setting `passageAsk`), the write prompt's level, length and topic under
+  Write a passage, one **Copy prompt** (`#passage-copy-prompt`), `#passage-ask-message`. The two
+  passage prompts stay separate files and are not combined: same reply format, different source.
+- **Not combined, on purpose:** tab 1's sentences prompt and tab 3's copy prompt. Their pinyin
+  clashes: pinyin as said (你好 ní hǎo, with chunks) against textbook pinyin (nǐ hǎo, paragraph
+  numbers, no chunks).
+
 **Tab 3 in short** (details in `docs/passage-tab.md`): paste the AI's reply (two prompts: write
 a passage at HSK 1–6 of about 100–300 boxes; copy a textbook text), any Chinese text, or a
 word list (shown the second way: every line of the file is its own row, in order, with its own
@@ -226,8 +275,8 @@ answer key's pinyin is textbook-style (no 3rd-tone change; 一 and 不 changed),
 2. **Open file** (a normal file picker): `.txt`, `.docx`, `.pdf` with real text inside.
 3. **Picture-only PDFs and photos are not read by the app.** If a PDF has no Chinese text on any
    page, or the owner picks an image file, say so in plain words: "This PDF is a picture, there is
-   no text inside. Use **Copy AI prompt**, then paste the AI's reply here."
-4. **Copy AI prompt** button: copies `prompts/worksheet.txt` to the clipboard. Load the file when
+   no text inside. Use Ask an AI → Copy from my pages → “Copy prompt”, then paste the AI's reply here."
+4. **Ask an AI → Copy prompt** (card ①): copies the chosen prompt (`prompts/worksheet.txt` by default) to the clipboard. Load the file when
    the app starts, so the copy happens directly inside the tap (iPhone requires that). If copying
    fails, show the prompt in a box with "Select all" so the owner can copy it by hand.
 5. **Optional second paste box: "Compare with a second AI's reply."**
@@ -289,13 +338,15 @@ answer key's pinyin is textbook-style (no 3rd-tone change; 一 and 不 changed),
   wrote the two worksheet prompts; the app changed only what its reader needs (format examples
   with words that are not in the samples, a meaning on character lines, no `|` next to Chinese
   in the rules, so a pasted-back prompt reads as exactly its example).
-  - `prompts/worksheet.txt` (**Copy AI prompt: words + characters**): every vocabulary word; under
+  - `prompts/worksheet.txt` (**Copy from my pages → Words + characters**): every vocabulary word; under
     every word of two or more characters one `> ` line per character: its reading in the word
     with its full dictionary tone, ` → ` and the tone as said when it changes (TONE CHANGES a–i:
     3rd + 3rd, 不, 一, neutral tones, 儿 → r), and the character's own meaning. Every word line
     has its part of speech (one of the 16 abbreviations, `-` for a set phrase or greeting); a
     printed label on the page is checked, not copied blindly. Character lines have none.
-  - `prompts/sentences.txt` (**Copy AI prompt: sentences**): every sentence with its Chinese
+  - `prompts/worksheet-sentences.txt` and `prompts/pinyin-examples.txt`: both boxes ticked (see
+    "Card 1 Ask an AI").
+  - `prompts/sentences.txt` (**Copy from my pages → Sentences + chunks**): every sentence with its Chinese
     punctuation, its pinyin as said, an English translation, and under it its lexical chunks:
     `> chunk | dictionary pinyin (→ as said) | part of speech | meaning`.
   - `prompts/pinyin-meaning.txt`: see "Split and the pinyin prompt".
@@ -409,7 +460,7 @@ answer key's pinyin is textbook-style (no 3rd-tone change; 一 and 不 changed),
   girlfriend`); on small boxes in grey in the print row (see "Small boxes"); on the practice
   sheet's side B before the meaning; on the sentence sheet after a word phrase's pinyin
   (chunks stay KaiTi only).
-- **Filling in:** "Copy AI prompt: pinyin, part of speech & meaning" lists the words and chunks
+- **Filling in:** "Fill in my list → Pinyin, part of speech & meaning" lists the words and chunks
   that have none yet (`-` counts as known, so a set phrase is not asked about again); its reply
   fills in a missing one and never overwrites one. Merge ↓ clears it (a new word), Split gives
   the characters none, Save list keeps it (also `-`).
@@ -495,7 +546,7 @@ repeated words were removed; how many repeats are grey.
   - Checked against all 9,390 multi-character words of the HSK 3.1 list: none failed; one wrong
     cut (感恩 "gǎnēn", which lacks its apostrophe in that list: gǎ + nēn). The split warning
     covers such cases.
-- **Copy AI prompt: pinyin, part of speech & meaning** (under the list) copies
+- **Fill in my list → Pinyin, part of speech & meaning** (card ①) copies
   `prompts/pinyin-meaning.txt` plus the words that need help (no pinyin, no meaning, no part of
   speech where it can have one, or pinyin from Split), one per line. A word whose parts need
   help is listed with all its parts as `> ` lines. The prompt asks for each item's dictionary
@@ -549,7 +600,7 @@ repeated words were removed; how many repeats are grey.
   on a line each, and with 30 boxes both stay at 9 pt or more even for a wordy translation (36
   boxes would put it below 8 pt). A longer sentence is never taken in: reading a reply or a list
   drops it and names the word ("1 example sentence(s) had more than 30 boxes and were not added
-  (号): press “Copy AI prompt: example sentences” again …"), and Edit refuses it inside the form.
+  (号): press “Copy prompt” under Fill in my list → Example sentences again …"), and Edit refuses it inside the form.
   The owner cannot shorten a Chinese sentence yet, so the AI writes a new one. (The drop comes
   after the fill-in-or-new-list decision, so a reply whose sentences are all too long still
   fills in nothing, not a new list.)
@@ -559,11 +610,11 @@ repeated words were removed; how many repeats are grey.
   large boxes. A longer sentence is printed on the sentence sheet only: the check screen says so
   next to it ("· 20 boxes: printed on the sentence sheet only"), and tab 2 says how many when
   large boxes are chosen. Only the first sentence is ever printed under the word.
-- **Copy AI prompt: example sentences** (on tab 1 under the list, and on tab 2 under Sentence
-  sheet) uses the sentence sheet's settings, all on tab 2: the box size, the **length of each
-  sentence** (`exampleLines`: 1 line or 2 lines), the **example sentences per phrase**
-  (`exampleCount`: 1–3, default 1) and the level (`exampleLevel`, HSK 1–6). Tab 1 says what it
-  asks for. It copies `prompts/examples.txt` with its numbers filled in (`{LEVEL}` = "HSK n",
+- **Fill in my list → Example sentences** (card ① on tab 1; tab 2's "Ask for example
+  sentences" opens it) uses the sentence sheet's box size (on tab 2) and its own settings under
+  the tick box: the **length of each sentence** (`exampleLines`: 1 line or 2 lines), the
+  **example sentences per phrase** (`exampleCount`: 1–3, default 1) and the level
+  (`exampleLevel`, HSK 1–6). `#example-settings` says what it asks for. It copies `prompts/examples.txt` with its numbers filled in (`{LEVEL}` = "HSK n",
   `{MIN}`–`{MAX}` boxes, never more than `{LIMIT}`, rows of `{ROW}` boxes, English of at most
   `{WORDS}` words: 10 for 1 line, 20 for 2), plus every word (depth 0, not a sentence) that has
   fewer sentences than chosen where it is printed (where it first appears, which may be a line
@@ -590,7 +641,7 @@ repeated words were removed; how many repeats are grey.
 
   When a reply fills in the list, a sentence that does not fit the current settings is not taken
   in, and the message names its word ("1 example sentence(s) did not fit 10 mm boxes on 1 line
-  and were not added (房间): press “Copy AI prompt: example sentences” again …"); the button then
+  and were not added (房间): press “Copy prompt” under Fill in my list → Example sentences again …"); the button then
   asks only for what is still missing (`dropUnfitExamples`). A text read as a new list keeps its
   sentences; on the sentence sheet the check screen marks the ones that do not fit (orange).
 - **Filling in** works as for the pinyin prompt (no page numbers, every useful pasted word is in
@@ -806,7 +857,7 @@ Qǐngwèn, nín shì Zhōngguó rén ma?   - Excuse me, are you Chinese?
 
 - **Which sentences** (`sentenceItems`): every different sentence of the list, once, in list
   order: every example sentence of every entry, up to three each (its phrase is the entry it was written for: a word, a part or a
-  sentence), and every sentence of the list (from "Copy AI prompt: sentences"; its phrases are its
+  sentence), and every sentence of the list (from "Copy from my pages → Sentences + chunks"; its phrases are its
   chunks, the `> ` lines under it). A sentence that comes again keeps its first place and gets
   the phrases it does not have yet (each once) and any pinyin or English it lacks. The sentences
   of grey repeats are printed too: the sheet is about sentences.
@@ -870,7 +921,9 @@ localStorage `chinese-handwriting-practice-1.settings`: default empty rows (3), 
 sheet type (grid), practice box size (14), rounds (3), example sentence level (`exampleLevel`, 1
 = HSK 1), sentence sheet box size (`sentenceBox`, 15) and copies (`sentenceCopies`, 2), example
 sentences per phrase (`exampleCount`, 1) and their length (`exampleLines`, 1 line), and the
-handwriting font (`kaiFont`: `kaiti`, or `ukai` for the backup). Tab 3: `passageBox` (10, 12 or
+handwriting font (`kaiFont`: `kaiti`, or `ukai` for the backup), tab 1's card ① (`askWords`
+`pages` or `fill`; `askPages { words: true, sentences: false }`; `askFill { pinyin: true,
+examples: false }`). Tab 3: `passageAsk` (`write` or `copy`), `passageBox` (10, 12 or
 8.5), `passageColour` (`colour` or `bw`), `passageParts` (`{ practice, key }`, both true), and the
 write prompt's `passageLevel` (1–6), `passageLength` (100, 150, 200, 300; default 150) and
 `passageTopic` (''). `app.js` loads the settings once and passes the same object to tab 3 (two

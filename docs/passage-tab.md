@@ -60,7 +60,7 @@ lays out a whole text as one piece, the way it is written on composition paper.
   joined box does).
 - **〇 (U+3007)** is accepted as a character by every check and regex of the app (tabs 1–3), and
   counts as common.
-- **The handwriting font** is the one chosen on tab 2 (Windows' KaiTi from the computer, or the
+- **The handwriting font** is the one chosen in ⚙ Settings (on tab 2 until December 2026) (Windows' KaiTi from the computer, or the
   backup UKai): tab 3's previews use `var(--kai-family)`, its PDFs get the same font through
   the shared worker, and its Done message names the font. Tab 3 shows which font is in use.
 
@@ -123,6 +123,8 @@ shorten all three ("1 · Words", "2 · Sheet", "3 · Passage 稿纸"), keeping t
     gives the existing "This PDF is a picture…" message.
   - **Copy AI prompt: write a passage**.
   - **Copy AI prompt: copy a passage**.
+  - (December 2026: these two are now chips **Write a passage** / **Copy a textbook text** in
+    card ① "Ask an AI", with one **Copy prompt** button; see CLAUDE.md, "Card 1 Ask an AI".)
 - Settings of the write prompt, on one row:
   - Level: HSK 1–6.
   - Length: about 100 / 150 / 200 / 300 boxes.

@@ -54,12 +54,13 @@ Choose one way to bring in words:
 - **Open file…**: a `.txt`, a Word `.docx`, or a PDF that contains real text.
 - **A worksheet that is only a picture** (a scanned PDF or a photo): the app cannot read
   pictures. Instead:
-  1. Press **Copy AI prompt: words + characters** (vocabulary: every word with its characters
-     under it) or **Copy AI prompt: sentences** (every sentence, with its pinyin as said, an
-     English translation, and its chunks under it).
+  1. In card **1 Ask an AI**, choose **Copy from my pages** and tick what to copy: **Words +
+     characters** (vocabulary: every word with its characters under it), **Sentences + chunks**
+     (every sentence, with its pinyin as said, an English translation, and its chunks under it),
+     or both (one prompt asks for both). Press **Copy prompt**.
   2. Open ChatGPT, Gemini or Claude, paste the prompt and attach the worksheet.
   3. Copy the AI's reply (the copy button of its code block is best), paste it into Hanzi Grid
-     and press **Read text**.
+     (card **2**) and press **Read text**.
   4. A long worksheet: if the AI's answer ends with `# continue from page N`, type *continue* in
      the AI chat. Paste the next part at the end of the **same** box, under the first part, and
      press **Read text** when the last part (ending with `# total`) is in.
@@ -82,25 +83,27 @@ Choose one way to bring in words:
   under it, so you practise both. **Unsplit** takes them away again. **Split all into
   characters** (under the list) does it for every word. Each character gets its syllable from
   the word's pinyin, with an orange note: tones can change inside a word (友 is *yǒu* on its
-  own, but *you* in 朋友). To get each character's own pinyin and meaning, press **Copy AI
-  prompt: pinyin, part of speech & meaning**, paste it into an AI chat, then paste the AI's
-  reply into the box at the top and press **Read text**: it fills in your list instead of
+  own, but *you* in 朋友). To get each character's own pinyin and meaning, choose **Ask an AI →
+  Fill in my list**, tick **Pinyin, part of speech & meaning** and press **Copy prompt**. Paste
+  it into an AI chat, then paste the AI's reply into card 2 and press **Read text**: it fills
+  in your list instead of
   replacing it. It only fills what is missing (and the syllables taken from a word); pinyin,
   parts of speech and meanings you typed yourself are kept.
 - **Parts of speech (词性 cíxìng)**: each word shows its part of speech after the pinyin, as the
   Chinese term, its pinyin and the English abbreviation: 名词 míngcí n. (noun), 动词 dòngcí v.
   (verb) and so on. The AI decides it: the worksheet and sentence prompts ask for it, and
-  **Copy AI prompt: pinyin, part of speech & meaning** asks for the words that have none yet.
+  **Ask an AI → Fill in my list → Pinyin, part of speech & meaning** asks for the words that
+  have none yet.
   Set phrases such as 你好 have none. The characters under a word have none (only words and the
   chunks of a sentence do). **Edit** lets you choose one or two, or "none". Open **Parts of
   speech · 词性 cíxìng** under the list for all 16 with their pinyin and English. Every sheet
   prints it: on small boxes in grey in the print row right after the word.
 - **Example sentences** help you remember a word in context. Each word can have **1 to 3**.
-  Choose the settings on tab 2 under **Sentence sheet**: box size, **length of each sentence**
-  (1 line or 2 lines of boxes), **example sentences per phrase** (1–3) and the level (HSK 1–6).
-  Then press **Copy AI prompt: example sentences** (on tab 1 under the list, or on tab 2), paste
-  the prompt into an AI chat, then paste the AI's reply into the box at the top of tab 1 and
-  press **Read text**. Tab 1 shows what the button asks for.
+  Choose **Ask an AI → Fill in my list** and tick **Example sentences**: its settings appear
+  under it, **Per word** (1–3), **Level** (HSK 1–6) and **Length** (1 line or 2 lines of boxes).
+  The sentences are sized for the sentence sheet's box size, chosen on tab 2. Press **Copy
+  prompt**, paste the prompt into an AI chat, then paste the AI's reply into card 2 and press
+  **Read text**. Tick both boxes to ask for the missing pinyin and the sentences in one prompt.
   - The prompt lists only the words that still need sentences, each with how many
     (`女朋友 (2)`), and asks for sentences that fill your rows of boxes: for example 8–17 boxes
     for one line of 10 mm boxes (18 per row).
@@ -176,15 +179,15 @@ For practising whole sentences. On tab 2, choose **Sheet type → Sentence sheet
 - Then the sentence in KaiTi with the print form under it (a long sentence carries on to the
   next row), then empty rows to copy it, and under the boxes its pinyin and English (on two
   lines for a sentence of more than 15 boxes).
-- Sentences from **Copy AI prompt: sentences** (a worksheet's sentences) are printed too, with
+- Sentences from **Copy from my pages → Sentences + chunks** (a worksheet's sentences) are printed too, with
   their chunks above them in KaiTi.
 - **Box size**: 15 mm (12 per row), 12 mm (15 per row, best for long sentences) or 10 mm (18 per
   row). **Copies of each sentence**: 1–6; a sentence gets fewer when they would not fit on one
   page.
 - Paper, with 2 copies: sentences of up to 12 boxes fit 3 per page in 15 mm boxes (4 in 12 or
   10 mm); longer ones 1 per page in 15 mm boxes, 2 per page in 12 mm boxes.
-- Tab 2 lists the words that have no sentence yet: **Copy AI prompt: example sentences** on tab
-  1 asks for them.
+- Tab 2 lists the words that have no sentence yet: **Ask for example sentences** takes you to
+  card 1 on tab 1 with Example sentences ticked.
 - The file is called `<list name>_sentences.pdf`.
 
 ### Tab 3 · Passage 稿纸
@@ -194,13 +197,13 @@ written: one box for each character **and** each punctuation mark, the title cen
 boxes at the start of each paragraph, and above every row a line to write the pinyin in. It works
 on its own: the word list of tabs 1 and 2 is not needed.
 
-1. **Get a passage.**
-   - **Copy AI prompt: write a passage** asks an AI for a new passage. Choose the **level** (HSK
-     1–6), the **length** (about 100, 150, 200 or 300 boxes) and, if you like, a **topic**
-     (我的房间, "my room") first.
-   - **Copy AI prompt: copy a passage** asks an AI to copy a textbook text (课文) from photos of
-     the pages, or from a text you paste under the prompt.
-   - Paste the AI's reply into the box and press **Read text**. You can also paste any Chinese
+1. **Get a passage.** In card **1 Ask an AI**, choose a prompt and press **Copy prompt**:
+   - **Write a passage** asks an AI for a new passage. Choose the **level** (HSK 1–6), the
+     **length** (about 100, 150, 200 or 300 boxes) and, if you like, a **topic** (我的房间, "my
+     room") first.
+   - **Copy a textbook text** asks an AI to copy a textbook text (课文) from photos of the pages,
+     or from a text you paste under the prompt.
+   - Paste the AI's reply into card **2** and press **Read text**. You can also paste any Chinese
      text, or **Open file…** (`.txt`, `.docx`, a PDF with real text). The box keeps the text, so
      you can fix something and press **Read text** again.
    - The pinyin is written the way a textbook prints it over each character: each syllable keeps
@@ -221,7 +224,7 @@ on its own: the word list of tabs 1 and 2 is not needed.
      for more practice) and 答案 **Answer key** (the same rows with the pinyin printed, then every
      sentence with its pinyin and English). The answer key needs pinyin, so it is off for a plain
      text.
-   - The file is called `<name>_gaozhi.pdf`. The handwriting font is the one chosen on tab 2.
+   - The file is called `<name>_gaozhi.pdf`. The handwriting font is the one chosen in **⚙ Settings**.
 
 The punctuation follows the rules of composition paper: ，。、；：？！”’》 never start a row (they
 go into the last box of the row before, at its right edge), “‘《 never end a row, and …… and ——
@@ -247,7 +250,8 @@ device (close and reopen it) before opening such a list there.
 
 - [ ] Home Screen icon opens the app.
 - [ ] Turn on **Airplane Mode**, open the app: it still works.
-- [ ] **Copy AI prompt**, paste it into Notes: the prompt is there.
+- [ ] **Ask an AI → Copy prompt**, paste it into Notes: the prompt is there.
+- [ ] **⚙ Settings** opens and closes; the handwriting font can be chosen there.
 - [ ] Paste an AI reply, press **Read text**: the words appear.
 - [ ] **Open file…** → pick a `.docx` and a PDF that has real text from the Files app: the words
       appear.

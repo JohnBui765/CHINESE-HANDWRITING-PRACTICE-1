@@ -17,7 +17,10 @@
 </head>
 <body>
   <header class="top">
-    <h1>Hanzi Grid <span lang="zh">田字格</span></h1>
+    <div class="title-row">
+      <h1>Hanzi Grid <span lang="zh">田字格</span></h1>
+      <button type="button" id="open-settings" class="quiet settings-button" aria-haspopup="dialog">⚙ Settings</button>
+    </div>
     <nav class="tabs" role="tablist">
       <button type="button" role="tab" id="tab-words" aria-controls="panel-words" aria-selected="true">1 · Words</button>
       <button type="button" role="tab" id="tab-sheet" aria-controls="panel-sheet" aria-selected="false">2 · Sheet</button>
@@ -28,32 +31,83 @@
   <main>
     <!-- Tab 1: get the list and check it -->
     <section id="panel-words" role="tabpanel" aria-labelledby="tab-words">
-      <div class="card">
-        <h2>Add words</h2>
-        <label for="paste">Paste an AI reply, a lesson list or any text</label>
-        <textarea id="paste" rows="6" placeholder="# Bài 5&#10;女朋友 | nǚ péngyou | girlfriend&#10;> 友 | yǒu → you | friend&#10;哪"></textarea>
-        <details id="second">
-          <summary>Compare with a second AI's reply</summary>
-          <label for="paste2">Paste the second AI's reply here</label>
-          <textarea id="paste2" rows="5"></textarea>
-        </details>
-        <div class="buttons">
-          <button type="button" id="read-paste" class="primary">Read text</button>
-          <button type="button" id="open-file">Open file…</button>
-          <button type="button" id="copy-prompt">Copy AI prompt: words + characters</button>
-          <button type="button" id="copy-sentence-prompt">Copy AI prompt: sentences</button>
+      <div class="card ask-card">
+        <h2><span class="step">1</span> Ask an AI</h2>
+        <div class="chips" role="group" aria-label="What the AI should do">
+          <button type="button" id="ask-pages" class="chip" aria-pressed="true">Copy from my pages</button>
+          <button type="button" id="ask-fill" class="chip" aria-pressed="false">Fill in my list</button>
         </div>
-        <input id="file-input" type="file" hidden
-          accept=".txt,.docx,.pdf,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/*">
+        <div id="ask-pages-panel">
+          <p class="hint">Copies from the worksheet, textbook pages or photos you attach. Tick what to copy:</p>
+          <label class="choice"><input type="checkbox" id="tick-words">
+            <span><b>Words + characters</b> — every vocabulary word, its part of speech, and one line per character</span></label>
+          <label class="choice"><input type="checkbox" id="tick-sentences">
+            <span><b>Sentences + chunks</b> — every sentence with its pinyin, its English and its chunks</span></label>
+        </div>
+        <div id="ask-fill-panel" hidden>
+          <p class="hint">Asks about the words of this list. Tick what you need:</p>
+          <label class="choice"><input type="checkbox" id="tick-pinyin">
+            <span><b>Pinyin, part of speech &amp; meaning</b> <span id="tick-pinyin-count" class="muted"></span></span></label>
+          <label class="choice"><input type="checkbox" id="tick-examples">
+            <span><b>Example sentences</b> <span id="tick-examples-count" class="muted"></span></span></label>
+          <div id="example-options">
+            <div class="setting">
+              <label for="example-count">Per word</label>
+              <select id="example-count">
+                <option value="1">1</option>
+                <option value="2">2</option>
+                <option value="3">3</option>
+              </select>
+              <label for="example-level">Level</label>
+              <select id="example-level">
+                <option value="1">HSK 1</option>
+                <option value="2">HSK 2</option>
+                <option value="3">HSK 3</option>
+                <option value="4">HSK 4</option>
+                <option value="5">HSK 5</option>
+                <option value="6">HSK 6</option>
+              </select>
+              <label for="example-lines">Length</label>
+              <select id="example-lines">
+                <option value="1">1 line</option>
+                <option value="2">2 lines</option>
+              </select>
+            </div>
+            <p id="example-settings" class="hint"></p>
+          </div>
+        </div>
+        <div class="buttons">
+          <button type="button" id="copy-ai-prompt" class="primary">Copy prompt</button>
+        </div>
+        <p class="hint">Paste it (with your pages, if any) into ChatGPT, Gemini or Claude, then paste the AI’s reply below.</p>
         <div id="prompt-box" class="prompt-box" hidden>
           <p>Copying did not work. Select the prompt and copy it by hand:</p>
           <textarea id="prompt-text" rows="8" readonly></textarea>
           <button type="button" id="select-prompt">Select all</button>
         </div>
+        <p id="ask-message" class="message" role="status" aria-live="polite"></p>
+      </div>
+
+      <div class="card">
+        <h2><span class="step">2</span> Paste the AI’s reply</h2>
+        <label for="paste">Paste an AI reply, a lesson list or any text</label>
+        <textarea id="paste" rows="6" placeholder="# Bài 5&#10;女朋友 | nǚ péngyou | girlfriend&#10;> 友 | yǒu → you | friend&#10;哪"></textarea>
+        <div class="buttons">
+          <button type="button" id="read-paste" class="primary">Read text</button>
+          <button type="button" id="open-file">Open file…</button>
+        </div>
+        <details id="second">
+          <summary>Compare with a second AI's reply</summary>
+          <label for="paste2">Paste the second AI's reply here, then press “Read text”</label>
+          <textarea id="paste2" rows="5"></textarea>
+        </details>
+        <input id="file-input" type="file" hidden
+          accept=".txt,.docx,.pdf,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/*">
         <p id="message" class="message" role="status" aria-live="polite"></p>
       </div>
 
       <div class="card">
+        <h2><span class="step">3</span> Check the list</h2>
         <div class="list-head">
           <label for="list-name">List name</label>
           <input id="list-name" type="text" autocomplete="off">
@@ -68,22 +122,17 @@
         </form>
         <div class="buttons">
           <button type="button" id="split-all">Split all into characters</button>
-          <button type="button" id="copy-pinyin-prompt">Copy AI prompt: pinyin, part of speech &amp; meaning</button>
         </div>
-        <details id="pos-key" class="pos-key">
-          <summary>Parts of speech · 词性 cíxìng</summary>
-          <table id="pos-table"></table>
-        </details>
-        <div class="buttons">
-          <button type="button" id="copy-example-prompt">Copy AI prompt: example sentences</button>
-        </div>
-        <p id="example-settings" class="hint"></p>
         <p id="list-message" class="message" role="status" aria-live="polite"></p>
         <div class="buttons">
           <button type="button" id="save-list">Save list</button>
           <button type="button" id="clear-list" class="quiet">Clear list</button>
           <button type="button" id="to-sheet" class="primary">Next: make sheet →</button>
         </div>
+        <details id="pos-key" class="pos-key">
+          <summary>Parts of speech · 词性 cíxìng</summary>
+          <table id="pos-table"></table>
+        </details>
       </div>
     </section>
 
@@ -93,15 +142,7 @@
         <h2>Make sheet</h2>
         <p id="sheet-summary"></p>
         <p id="example-note" class="hint"></p>
-        <fieldset id="kai-font">
-          <legend>Handwriting font</legend>
-          <label class="choice"><input type="radio" name="kai-font" value="kaiti">
-            <span><b>KaiTi</b> — Windows’ own, read from this computer (Chrome or Edge)</span></label>
-          <label class="choice"><input type="radio" name="kai-font" value="ukai">
-            <span><b>UKai (backup)</b> — comes with the app, works on every device</span></label>
-          <button type="button" id="allow-kaiti" hidden>Allow KaiTi</button>
-          <p id="kai-font-status" class="hint" role="status" aria-live="polite"></p>
-        </fieldset>
+        <p id="sheet-font" class="hint"></p>
         <fieldset>
           <legend>Sheet type</legend>
           <label class="choice"><input type="radio" name="sheet-type" value="grid">
@@ -154,38 +195,14 @@
             <label class="choice"><input type="radio" name="sentence-box" value="10">
               <span><b>10 mm</b> — 18 per row, saves the most paper</span></label>
           </fieldset>
-          <fieldset>
-            <legend>Length of each sentence</legend>
-            <label class="choice"><input type="radio" name="example-lines" value="1">
-              <span><b>1 line</b> — every sentence fits one row of boxes</span></label>
-            <label class="choice"><input type="radio" name="example-lines" value="2">
-              <span><b>2 lines</b> — longer sentences that fill two rows</span></label>
-          </fieldset>
           <div class="setting">
             <label for="sentence-copies">Copies of each sentence (1–6)</label>
             <input id="sentence-copies" type="number" min="1" max="6" inputmode="numeric">
           </div>
-          <div class="setting">
-            <label for="example-count">Example sentences per phrase</label>
-            <select id="example-count">
-              <option value="1">1</option>
-              <option value="2">2</option>
-              <option value="3">3</option>
-            </select>
-            <label for="example-level">at level</label>
-            <select id="example-level">
-              <option value="1">HSK 1</option>
-              <option value="2">HSK 2</option>
-              <option value="3">HSK 3</option>
-              <option value="4">HSK 4</option>
-              <option value="5">HSK 5</option>
-              <option value="6">HSK 6</option>
-            </select>
-          </div>
+          <p class="hint">To get more sentences: on <b>1 · Words</b>, <b>Ask an AI</b> → <b>Fill in my list</b> → <b>Example sentences</b>.</p>
           <div class="buttons">
-            <button type="button" id="copy-example-prompt-2">Copy AI prompt: example sentences</button>
+            <button type="button" id="go-ask-examples">Ask for example sentences</button>
           </div>
-          <p id="sentence-message" class="message" role="status" aria-live="polite"></p>
           <div id="no-sentence"></div>
         </div>
         <div id="no-part-of-speech"></div>
@@ -199,48 +216,65 @@
 
     <!-- Tab 3: a passage on 稿纸 composition paper (js/passage-tab.js, docs/passage-tab.md) -->
     <section id="panel-passage" role="tabpanel" aria-labelledby="tab-passage" hidden>
-      <div class="card">
-        <h2>Get a passage</h2>
-        <label for="passage-paste">Paste the AI's reply (or any Chinese text)</label>
-        <textarea id="passage-paste" rows="7" lang="zh" placeholder="# 我的小猫 | Wǒ de xiǎo māo | My little cat&#10;1 | 我养了一只小猫。 | Wǒ yǎng le yì zhī xiǎo māo. | I have a little cat."></textarea>
-        <div class="buttons">
-          <button type="button" id="passage-read" class="primary">Read text</button>
-          <button type="button" id="passage-open">Open file…</button>
-          <button type="button" id="passage-copy-write">Copy AI prompt: write a passage</button>
-          <button type="button" id="passage-copy-copy">Copy AI prompt: copy a passage</button>
+      <div class="card ask-card">
+        <h2><span class="step">1</span> Ask an AI</h2>
+        <div class="chips" role="group" aria-label="What the AI should do">
+          <button type="button" id="passage-ask-write" class="chip" aria-pressed="true">Write a passage</button>
+          <button type="button" id="passage-ask-copy" class="chip" aria-pressed="false">Copy a textbook text</button>
         </div>
-        <input id="passage-file" type="file" hidden
-          accept=".txt,.docx,.pdf,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/*">
-        <div class="setting passage-prompt-settings">
-          <label for="passage-level">Write prompt: level</label>
-          <select id="passage-level">
-            <option value="1">HSK 1</option>
-            <option value="2">HSK 2</option>
-            <option value="3">HSK 3</option>
-            <option value="4">HSK 4</option>
-            <option value="5">HSK 5</option>
-            <option value="6">HSK 6</option>
-          </select>
-          <label for="passage-length">length</label>
-          <select id="passage-length">
-            <option value="100">about 100 boxes</option>
-            <option value="150">about 150 boxes</option>
-            <option value="200">about 200 boxes</option>
-            <option value="300">about 300 boxes</option>
-          </select>
-          <label for="passage-topic">topic</label>
+        <div id="passage-write-panel">
+          <p class="hint">Writes a new passage for you to copy onto 稿纸.</p>
+          <div class="setting passage-prompt-settings">
+            <label for="passage-level">Level</label>
+            <select id="passage-level">
+              <option value="1">HSK 1</option>
+              <option value="2">HSK 2</option>
+              <option value="3">HSK 3</option>
+              <option value="4">HSK 4</option>
+              <option value="5">HSK 5</option>
+              <option value="6">HSK 6</option>
+            </select>
+            <label for="passage-length">Length</label>
+            <select id="passage-length">
+              <option value="100">about 100 boxes</option>
+              <option value="150">about 150 boxes</option>
+              <option value="200">about 200 boxes</option>
+              <option value="300">about 300 boxes</option>
+            </select>
+          </div>
+          <label for="passage-topic">Topic</label>
           <input id="passage-topic" type="text" autocomplete="off" placeholder="optional, e.g. 我的房间 or “my room”">
         </div>
+        <div id="passage-copy-panel" hidden>
+          <p class="hint">Copies a textbook text from the pages or photos you attach, or from text you paste under the prompt.</p>
+        </div>
+        <div class="buttons">
+          <button type="button" id="passage-copy-prompt" class="primary">Copy prompt</button>
+        </div>
+        <p class="hint">Paste it into ChatGPT, Gemini or Claude, then paste the AI’s reply below.</p>
         <div id="passage-prompt-box" class="prompt-box" hidden>
           <p>Copying did not work. Select the prompt and copy it by hand:</p>
           <textarea id="passage-prompt-text" rows="8" readonly></textarea>
           <button type="button" id="passage-select-prompt">Select all</button>
         </div>
+        <p id="passage-ask-message" class="message" role="status" aria-live="polite"></p>
+      </div>
+
+      <div class="card">
+        <h2><span class="step">2</span> Paste the AI’s reply</h2>
+        <label for="passage-paste">Paste the AI's reply (or any Chinese text)</label>
+        <textarea id="passage-paste" rows="7" lang="zh" placeholder="# 我的小猫 | Wǒ de xiǎo māo | My little cat&#10;1 | 我养了一只小猫。 | Wǒ yǎng le yì zhī xiǎo māo. | I have a little cat."></textarea>
+        <div class="buttons">
+          <button type="button" id="passage-read" class="primary">Read text</button>
+          <button type="button" id="passage-open">Open file…</button>
+        </div>
+        <input id="passage-file" type="file" hidden
+          accept=".txt,.docx,.pdf,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/*">
         <p id="passage-message" class="message" role="status" aria-live="polite"></p>
       </div>
 
       <div class="card">
-        <h2>Check the passage</h2>
+        <h2><span class="step">3</span> Check the passage</h2>
         <div class="list-head">
           <label for="passage-name">Name</label>
           <input id="passage-name" type="text" autocomplete="off">
@@ -256,7 +290,7 @@
       </div>
 
       <div class="card">
-        <h2>Make PDF</h2>
+        <h2><span class="step">4</span> Make PDF</h2>
         <fieldset>
           <legend>Box size</legend>
           <label class="choice"><input type="radio" name="passage-box" value="10">
@@ -290,6 +324,23 @@
       </div>
     </section>
   </main>
+
+  <dialog id="settings-dialog" class="settings-dialog" aria-labelledby="settings-title">
+    <h2 id="settings-title">⚙ Settings</h2>
+    <p class="hint">These settings are used on all three tabs and in every PDF.</p>
+    <fieldset id="kai-font">
+          <legend>Handwriting font</legend>
+          <label class="choice"><input type="radio" name="kai-font" value="kaiti">
+            <span><b>KaiTi</b> — Windows’ own, read from this computer (Chrome or Edge)</span></label>
+          <label class="choice"><input type="radio" name="kai-font" value="ukai">
+            <span><b>UKai (backup)</b> — comes with the app, works on every device</span></label>
+          <button type="button" id="allow-kaiti" hidden>Allow KaiTi</button>
+          <p id="kai-font-status" class="hint" role="status" aria-live="polite"></p>
+        </fieldset>
+    <div class="buttons">
+      <button type="button" id="close-settings" class="primary">Done</button>
+    </div>
+  </dialog>
 
   <footer class="foot">
     Works offline. Row 1 of each word is KaiTi 楷体 (handwriting), row 2 is print 黑体 (screen).

@@ -22,6 +22,9 @@ import {
 export const PINYIN_PROMPT_EXAMPLE = ['山', '水果', '水', '果'];
 // The same for the format example in prompts/examples.txt (the example sentences prompt).
 export const EXAMPLE_PROMPT_EXAMPLE = ['猫', '下雨'];
+// The same for prompts/pinyin-examples.txt (both boxes ticked under "Fill in my list"): the two
+// examples above in one, with 下雨's characters.
+export const FILL_PROMPT_EXAMPLE = ['山', '水果', '水', '果', '猫', '下雨', '下', '雨'];
 
 const MOST_DEPTH = 2;   // sentence -> chunk -> character
 
@@ -338,6 +341,17 @@ const needsHelp = (entry, takes) => !entry.pinyin || !entry.meaning || Boolean(e
 // as "> " lines, so the AI can give each character the reading it has in that word.
 // Returns the prompt with the list after it, or '' when nothing needs help.
 export function pinyinPrompt(promptText, entries) {
+  const lines = pinyinPromptLines(entries);
+  if (!lines.length) return '';
+  return promptText.trimEnd() + '\n' + lines.join('\n') + '\n';
+}
+
+// The lines that the pinyin prompt lists (each word that needs help, with "> " lines for its
+// parts when they need help), and how many items they hold (the lines without "> ").
+// `need` (optional, from sentencesNeeded) adds "(n)" after a word that also needs n example
+// sentences, and lists such a word on a line of its own when it needs nothing else: the
+// combined prompt of "Fill in my list".
+export function pinyinPromptLines(entries, need = null) {
   const lines = [];
   const listed = new Set();    // words already at the start of a line
   const covered = new Set();   // entries already asked about as a "> " line
@@ -345,10 +359,12 @@ export function pinyinPrompt(promptText, entries) {
   entries.forEach((entry, index) => {
     const parts = partIndexes(entries, index);
     const partsNeedHelp = parts.some(i => needsHelp(entries[i], takes[i]));
-    if (!partsNeedHelp && (covered.has(index) || !needsHelp(entry, takes[index]))) return;
+    const helpHere = partsNeedHelp || (!covered.has(index) && needsHelp(entry, takes[index]));
+    const sentences = need && depthOf(entry) === 0 && need.has(entry.word);
+    if (!helpHere && !sentences) return;
     if (listed.has(entry.word)) return;
     listed.add(entry.word);
-    lines.push(entry.word);
+    lines.push(need && need.has(entry.word) ? `${entry.word} (${need.get(entry.word)})` : entry.word);
     if (partsNeedHelp) {
       for (const i of parts) {
         lines.push(`> ${entries[i].word}`);
@@ -356,8 +372,28 @@ export function pinyinPrompt(promptText, entries) {
       }
     }
   });
-  if (!lines.length) return '';
-  return promptText.trimEnd() + '\n' + lines.join('\n') + '\n';
+  return lines;
+}
+
+// How many items (words, sentences) the pinyin prompt would ask about.
+export function pinyinPromptCount(entries) {
+  return pinyinPromptLines(entries).filter(line => !line.startsWith('> ')).length;
+}
+
+// "Fill in my list" with both boxes ticked: prompts/pinyin-examples.txt with its numbers filled
+// in, then every word that needs pinyin, a part of speech or a meaning (with its "> " parts when
+// they need help) and every word that needs example sentences, with "(n)", in list order. When
+// only one of the two is needed, the copied prompt is that one alone (pinyin-meaning.txt or
+// examples.txt, word for word), so a box ticked for nothing changes nothing.
+//   prompts = { pinyin, examples, both }: the three prompt texts.
+export function fillPrompt(prompts, entries, count = 1, values = {}) {
+  const need = sentencesNeeded(entries, count);
+  const pinyinLines = pinyinPromptLines(entries);
+  if (!need.size) return pinyinPrompt(prompts.pinyin, entries);
+  if (!pinyinLines.length) return examplePrompt(prompts.examples, entries, count, values);
+  let text = prompts.both;
+  for (const [key, value] of Object.entries(values)) text = text.replaceAll(`{${key}}`, String(value));
+  return text.trimEnd() + '\n' + pinyinPromptLines(entries, need).join('\n') + '\n';
 }
 
 // How many example sentences each word of the list still needs to have `count`: the words of
@@ -403,6 +439,13 @@ export function isExamplePromptExample(incoming, entries) {
 
 // True when a pasted reply only repeats the pinyin prompt's format example: there is a list
 // to fill in, and the reply has only the example's lines (with their pinyin).
+// True when a pasted reply only repeats the format example of prompts/pinyin-examples.txt.
+export function isFillPromptExample(incoming, entries) {
+  const inList = new Set(entries.map(entry => entry.word));
+  return entries.length > 0 && incoming.length > 0 && incoming.every(entry =>
+    FILL_PROMPT_EXAMPLE.includes(entry.word) && (entry.pinyin || examplesOf(entry).length > 0) && !inList.has(entry.word));
+}
+
 export function isPinyinPromptExample(incoming, entries) {
   const inList = new Set(entries.map(entry => entry.word));
   return entries.length > 0 && incoming.length > 0 && incoming.every(entry =>

@@ -8,7 +8,8 @@ import {
   splitEntries, canSplit, unsplit, deleteEntry, moveEntry, repeatFlags, printedEntries,
   allInList, fillIn, pinyinPrompt, isPinyinPromptExample, PINYIN_PROMPT_EXAMPLE,
   examplePrompt, isExamplePromptExample, dropLongExamples, EXAMPLE_PROMPT_EXAMPLE, pinyinFits, sentencePinyinFits,
-  sentencesNeeded, upgradeEntries,
+  sentencesNeeded, upgradeEntries, fillPrompt, pinyinPromptCount, pinyinPromptLines, isFillPromptExample,
+  FILL_PROMPT_EXAMPLE,
 } from '../js/listedit.js';
 import { readText, countSyllables, chineseChars, EXAMPLE_MAX_BOXES, SHORT_EXAMPLE_BOXES, MOST_EXAMPLES } from '../js/extract.js';
 
@@ -348,4 +349,91 @@ test('pinyin check of a sentence: an r-ending (儿) may share a syllable anywher
   // The word check alone does not allow 儿 in the middle; it still wants all other syllables.
   assert.ok(!pinyinFits('Zhèr shì wǒ jiā.', '这儿是我家'));
   assert.ok(pinyinFits('péngyou', '朋友') && !pinyinFits('péng', '朋友'));
+});
+
+// ---- "Fill in my list" with both boxes ticked: prompts/pinyin-examples.txt ----
+
+const readPrompt = name => fs.readFileSync(path.join(ROOT, 'prompts', name), 'utf8');
+
+
+// The text of a prompt as pieces (sentences), with rule numbers, list marks and headings taken
+// out and line breaks joined, so a rule that was only renumbered or rewrapped still matches.
+function promptPieces(text) {
+  const joined = text.split('\n').filter(l => !/^[A-Z][A-Z ]+(\(.*\))?:?$/.test(l.trim()))
+    .map(l => l.replace(/^\s*(\d+\.|[a-i]\.)\s+/, '').replace(/^\s*-\s+/, '')).join(' ')
+    .replace(/rule \d+/g, 'rule N').replace(/\s+/g, ' ');
+  return joined;
+}
+function missingPieces(original, combined) {
+  const all = promptPieces(combined);
+  return promptPieces(original).split(/(?<=[.:;!?)])\s+(?=[A-Z0-9"(-])/).map(x => x.trim())
+    .filter(x => x.length > 10 && !all.includes(x));
+}
+
+test('prompts/pinyin-examples.txt keeps every rule of pinyin-meaning.txt and examples.txt', () => {
+  const both = readPrompt('pinyin-examples.txt');
+  // The only pieces that are not word for word: the lines that now speak of both prompts.
+  const rewritten = [
+    /^Keep every line of the list/, /^An item: item \|/, /^For EACH word in the list/, /^The learner cannot check your work: a flagged sentence/,
+    /^Natural and correct/, /^\(of the whole sentence, as it is said\)/, /^A natural English translation of each sentence/,
+    /^For each word of the list, in the same order: the word alone/, /^Every word of the list is there/,
+  ];
+  for (const name of ['pinyin-meaning.txt', 'examples.txt']) {
+    const own = readPrompt(name);
+    const missing = missingPieces(own.slice(0, own.indexOf('FORMAT EXAMPLE')), both).filter(p => !rewritten.some(re => re.test(p)));
+    assert.deepEqual(missing, [], name);
+  }
+  for (const key of ['{LEVEL}', '{MIN}', '{MAX}', '{LIMIT}', '{ROW}', '{WORDS}']) assert.ok(both.includes(key), key);
+  assert.ok(both.trimEnd().endsWith('THE LIST:'));
+  assert.equal(readText(both).echoedExample, true);   // the prompt pasted back is noticed
+});
+
+test('prompts/pinyin-examples.txt: its format example is FILL_PROMPT_EXAMPLE, fills in, and is not in the samples', () => {
+  const both = readPrompt('pinyin-examples.txt');
+  const block = both.slice(both.indexOf('FORMAT EXAMPLE'), both.indexOf('THE LIST:')).split('\n').slice(2).join('\n');
+  const entries = readText(block).entries;
+  assert.deepEqual(entries.map(e => e.word), FILL_PROMPT_EXAMPLE);
+  assert.deepEqual(entries.map(e => (e.examples || []).length), [0, 0, 0, 0, 1, 2, 0, 0]);
+  assert.deepEqual(entries.map(e => e.depth), [0, 0, 1, 1, 0, 0, 1, 1]);   // the "= " lines go to 下雨, its parts stay parts
+  assert.equal(isFillPromptExample(entries, [entry('女朋友')]), true);
+  assert.equal(isFillPromptExample(entries, [entry('山')]), false);      // a list with 山: a real reply
+  const key = fs.readFileSync(path.join(ROOT, 'tests', 'fixtures', 'sample_key.txt'), 'utf8');
+  for (const ch of FILL_PROMPT_EXAMPLE.join('')) {
+    assert.equal(key.includes(ch), false, ch);
+    for (const word of ['女朋友', '哪', '国', '她', '喂', '姐姐', '工作', '还', '忙', '吗']) assert.equal(word.includes(ch), false, ch);
+  }
+});
+
+test('fillPrompt: one prompt for both, or the single prompt word for word when only one is needed', () => {
+  const prompts = { pinyin: readPrompt('pinyin-meaning.txt'), examples: readPrompt('examples.txt'), both: readPrompt('pinyin-examples.txt') };
+  const values = { LEVEL: 'HSK 2', MIN: 7, MAX: 14, LIMIT: 15, ROW: 15, WORDS: 10 };
+  const split = splitEntries([entry('女朋友', 'nǚ péngyou', 'girlfriend', { partOfSpeech: 'n.' })], 0).entries;
+  const list = [...split, entry('国', 'guó', 'country', { partOfSpeech: 'n.' }), entry('山')];
+  // 女朋友's characters need meanings; 山 needs everything; every word needs 2 sentences.
+  assert.deepEqual(pinyinPromptLines(list), ['女朋友', '> 女', '> 朋', '> 友', '山']);
+  assert.equal(pinyinPromptCount(list), 2);
+  const both = fillPrompt(prompts, list, 2, values);
+  assert.ok(both.startsWith(prompts.both.slice(0, 60)) && !/\{[A-Z]+\}/.test(both) && both.includes('HSK 2'));
+  assert.ok(both.endsWith('THE LIST:\n女朋友 (2)\n> 女\n> 朋\n> 友\n国 (2)\n山 (2)\n'), both.slice(-60));
+  // Nothing needs pinyin: the example sentences prompt alone.
+  const done = [entry('国', 'guó', 'country', { partOfSpeech: 'n.' })];
+  assert.equal(fillPrompt(prompts, done, 1, values), examplePrompt(prompts.examples, done, 1, values));
+  // Every word has its sentences: the pinyin prompt alone, word for word.
+  const withSentence = [entry('山', '', '', { examples: [{ text: '我们去爬山吧。', pinyin: '', meaning: '', unsure: false }] })];
+  assert.equal(fillPrompt(prompts, withSentence, 1, values), pinyinPrompt(prompts.pinyin, withSentence));
+  // Nothing at all to ask.
+  assert.equal(fillPrompt(prompts, [], 1, values), '');
+});
+
+test('a reply to the combined prompt fills in pinyin, parts of speech, meanings and sentences at once', () => {
+  const list = splitEntries([entry('女朋友')], 0).entries;
+  const reply = '女朋友 | nǚ péngyou | n. | girlfriend\n= 我有一个女朋友。 | Wó yǒu yí ge nǚ péngyou. | I have a girlfriend.\n' +
+    '> 女 | nǚ | woman\n> 朋 | péng | friend\n> 友 | yǒu → you | friend';
+  const incoming = readText(reply).entries;
+  assert.equal(allInList(list, incoming), true);
+  const result = fillIn(list, incoming, 1);
+  assert.deepEqual(show(result.entries), ['女朋友 nǚ péngyou', '>女 nǚ', '>朋 péng', '>友 yǒu→you']);
+  assert.equal(result.entries[0].partOfSpeech, 'n.');
+  assert.equal(result.entries[0].examples.length, 1);
+  assert.equal(result.entries[0].examples[0].text, '我有一个女朋友。');
 });

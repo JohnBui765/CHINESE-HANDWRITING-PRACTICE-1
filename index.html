@@ -26,6 +26,92 @@
   </header>
 
   <main>
+    <!-- Ask an AI: every prompt option in one place, for all three tabs (js/ask.js, app.js) -->
+    <details id="ask" class="card ask" open>
+      <summary><span>Ask an AI</span> <span id="ask-summary" class="ask-summary"></span></summary>
+      <fieldset class="ask-source">
+        <legend>What you send with the prompt</legend>
+        <label class="choice"><input type="radio" name="ask-source" value="pages">
+          <span><b>My pages</b> — worksheet or textbook pages (photos or PDF)</span></label>
+        <label class="choice"><input type="radio" name="ask-source" value="list">
+          <span><b>My list</b> — the app adds the words of your list</span></label>
+        <label class="choice"><input type="radio" name="ask-source" value="nothing">
+          <span><b>Nothing</b> — the AI writes a passage</span></label>
+      </fieldset>
+      <fieldset class="ask-boxes">
+        <legend>The reply goes to the Words tab</legend>
+        <label class="choice" id="ask-row-words"><input type="checkbox" id="ask-words">
+          <span><b>Words</b> — part of speech, pinyin, meaning, characters<span class="ask-why" id="ask-why-words"></span></span></label>
+        <label class="choice" id="ask-row-check"><input type="checkbox" id="ask-check">
+          <span><b>Check the part of speech and meaning already there</b> — the AI keeps right ones, fixes wrong ones and lists every change<span class="ask-why" id="ask-why-check"></span></span></label>
+        <label class="choice" id="ask-row-examples"><input type="checkbox" id="ask-examples">
+          <span><b>Example sentences</b><span class="ask-why" id="ask-why-examples"></span></span></label>
+        <div class="setting ask-settings" id="ask-example-settings">
+          <label for="example-count" class="visually-hidden">Example sentences per word</label>
+          <select id="example-count">
+            <option value="1">1 per word</option>
+            <option value="2">2 per word</option>
+            <option value="3">3 per word</option>
+          </select>
+          <label for="example-level" class="visually-hidden">Level of the example sentences</label>
+          <select id="example-level">
+            <option value="1">HSK 1</option>
+            <option value="2">HSK 2</option>
+            <option value="3">HSK 3</option>
+            <option value="4">HSK 4</option>
+            <option value="5">HSK 5</option>
+            <option value="6">HSK 6</option>
+          </select>
+          <label for="example-lines" class="visually-hidden">Length of each sentence</label>
+          <select id="example-lines">
+            <option value="1">1 line each</option>
+            <option value="2">2 lines each</option>
+          </select>
+          <p id="example-settings" class="hint"></p>
+        </div>
+        <label class="choice" id="ask-row-sentences"><input type="checkbox" id="ask-sentences">
+          <span><b>Sentences of the text</b>, with chunks<span class="ask-why" id="ask-why-sentences"></span></span></label>
+        <label class="choice" id="ask-row-fill"><input type="checkbox" id="ask-fill">
+          <span><b>Fill in missing</b> part of speech, pinyin, meaning<span class="ask-why" id="ask-why-fill"></span></span></label>
+      </fieldset>
+      <fieldset class="ask-boxes">
+        <legend>The reply goes to the Passage <span lang="zh">稿纸</span> tab</legend>
+        <label class="choice" id="ask-row-copyText"><input type="checkbox" id="ask-copyText">
+          <span><b>Copy the text onto <span lang="zh">稿纸</span></b><span class="ask-why" id="ask-why-copyText"></span></span></label>
+        <label class="choice" id="ask-row-write"><input type="checkbox" id="ask-write">
+          <span><b>Write a passage</b><span class="ask-why" id="ask-why-write"></span></span></label>
+        <div class="setting ask-settings" id="ask-write-settings">
+          <label for="passage-level" class="visually-hidden">Level of the passage</label>
+          <select id="passage-level">
+            <option value="1">HSK 1</option>
+            <option value="2">HSK 2</option>
+            <option value="3">HSK 3</option>
+            <option value="4">HSK 4</option>
+            <option value="5">HSK 5</option>
+            <option value="6">HSK 6</option>
+          </select>
+          <label for="passage-length" class="visually-hidden">Length of the passage</label>
+          <select id="passage-length">
+            <option value="100">about 100 boxes</option>
+            <option value="150">about 150 boxes</option>
+            <option value="200">about 200 boxes</option>
+            <option value="300">about 300 boxes</option>
+          </select>
+          <label for="passage-topic" class="visually-hidden">Topic of the passage</label>
+          <input id="passage-topic" type="text" autocomplete="off" placeholder="Topic (optional), e.g. 我的房间 or “my room”">
+        </div>
+      </fieldset>
+      <div class="buttons">
+        <button type="button" id="ask-copy" class="primary">Copy prompt</button>
+      </div>
+      <p id="ask-message" class="message" role="status" aria-live="polite"></p>
+      <div id="prompt-box" class="prompt-box" hidden>
+        <p>Copying did not work. Select the prompt and copy it by hand:</p>
+        <textarea id="prompt-text" rows="8" readonly></textarea>
+        <button type="button" id="select-prompt">Select all</button>
+      </div>
+    </details>
+
     <!-- Tab 1: get the list and check it -->
     <section id="panel-words" role="tabpanel" aria-labelledby="tab-words">
       <div class="card">
@@ -40,16 +126,9 @@
         <div class="buttons">
           <button type="button" id="read-paste" class="primary">Read text</button>
           <button type="button" id="open-file">Open file…</button>
-          <button type="button" id="copy-prompt">Copy AI prompt: words + characters</button>
-          <button type="button" id="copy-sentence-prompt">Copy AI prompt: sentences</button>
         </div>
         <input id="file-input" type="file" hidden
           accept=".txt,.docx,.pdf,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/*">
-        <div id="prompt-box" class="prompt-box" hidden>
-          <p>Copying did not work. Select the prompt and copy it by hand:</p>
-          <textarea id="prompt-text" rows="8" readonly></textarea>
-          <button type="button" id="select-prompt">Select all</button>
-        </div>
         <p id="message" class="message" role="status" aria-live="polite"></p>
       </div>
 
@@ -68,16 +147,11 @@
         </form>
         <div class="buttons">
           <button type="button" id="split-all">Split all into characters</button>
-          <button type="button" id="copy-pinyin-prompt">Copy AI prompt: pinyin, part of speech &amp; meaning</button>
         </div>
         <details id="pos-key" class="pos-key">
           <summary>Parts of speech · 词性 cíxìng</summary>
           <table id="pos-table"></table>
         </details>
-        <div class="buttons">
-          <button type="button" id="copy-example-prompt">Copy AI prompt: example sentences</button>
-        </div>
-        <p id="example-settings" class="hint"></p>
         <p id="list-message" class="message" role="status" aria-live="polite"></p>
         <div class="buttons">
           <button type="button" id="save-list">Save list</button>
@@ -154,38 +228,11 @@
             <label class="choice"><input type="radio" name="sentence-box" value="10">
               <span><b>10 mm</b> — 18 per row, saves the most paper</span></label>
           </fieldset>
-          <fieldset>
-            <legend>Length of each sentence</legend>
-            <label class="choice"><input type="radio" name="example-lines" value="1">
-              <span><b>1 line</b> — every sentence fits one row of boxes</span></label>
-            <label class="choice"><input type="radio" name="example-lines" value="2">
-              <span><b>2 lines</b> — longer sentences that fill two rows</span></label>
-          </fieldset>
           <div class="setting">
             <label for="sentence-copies">Copies of each sentence (1–6)</label>
             <input id="sentence-copies" type="number" min="1" max="6" inputmode="numeric">
           </div>
-          <div class="setting">
-            <label for="example-count">Example sentences per phrase</label>
-            <select id="example-count">
-              <option value="1">1</option>
-              <option value="2">2</option>
-              <option value="3">3</option>
-            </select>
-            <label for="example-level">at level</label>
-            <select id="example-level">
-              <option value="1">HSK 1</option>
-              <option value="2">HSK 2</option>
-              <option value="3">HSK 3</option>
-              <option value="4">HSK 4</option>
-              <option value="5">HSK 5</option>
-              <option value="6">HSK 6</option>
-            </select>
-          </div>
-          <div class="buttons">
-            <button type="button" id="copy-example-prompt-2">Copy AI prompt: example sentences</button>
-          </div>
-          <p id="sentence-message" class="message" role="status" aria-live="polite"></p>
+          <p id="sentence-message" class="hint"></p>
           <div id="no-sentence"></div>
         </div>
         <div id="no-part-of-speech"></div>
@@ -206,36 +253,9 @@
         <div class="buttons">
           <button type="button" id="passage-read" class="primary">Read text</button>
           <button type="button" id="passage-open">Open file…</button>
-          <button type="button" id="passage-copy-write">Copy AI prompt: write a passage</button>
-          <button type="button" id="passage-copy-copy">Copy AI prompt: copy a passage</button>
         </div>
         <input id="passage-file" type="file" hidden
           accept=".txt,.docx,.pdf,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/*">
-        <div class="setting passage-prompt-settings">
-          <label for="passage-level">Write prompt: level</label>
-          <select id="passage-level">
-            <option value="1">HSK 1</option>
-            <option value="2">HSK 2</option>
-            <option value="3">HSK 3</option>
-            <option value="4">HSK 4</option>
-            <option value="5">HSK 5</option>
-            <option value="6">HSK 6</option>
-          </select>
-          <label for="passage-length">length</label>
-          <select id="passage-length">
-            <option value="100">about 100 boxes</option>
-            <option value="150">about 150 boxes</option>
-            <option value="200">about 200 boxes</option>
-            <option value="300">about 300 boxes</option>
-          </select>
-          <label for="passage-topic">topic</label>
-          <input id="passage-topic" type="text" autocomplete="off" placeholder="optional, e.g. 我的房间 or “my room”">
-        </div>
-        <div id="passage-prompt-box" class="prompt-box" hidden>
-          <p>Copying did not work. Select the prompt and copy it by hand:</p>
-          <textarea id="passage-prompt-text" rows="8" readonly></textarea>
-          <button type="button" id="passage-select-prompt">Select all</button>
-        </div>
         <p id="passage-message" class="message" role="status" aria-live="polite"></p>
       </div>
 

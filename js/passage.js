@@ -28,7 +28,7 @@
 
 import {
   normalize, splitLines, codeBlock, takeQuestionMark, stripLineDecoration, boxText, chineseChars,
-  EXAMPLE_MARK, CHINESE_CHAR, PUNCTUATION, splitArrow,
+  EXAMPLE_MARK, CHINESE_CHAR, PUNCTUATION, splitArrow, NOT_PRINTED,
 } from './extract.js';
 import { readPartOfSpeech, isPartOfSpeechAbbreviation } from './parts-of-speech.js';
 import { splitPinyin } from './pinyin.js';
@@ -254,11 +254,14 @@ function readWordList(lines, result, state) {
       }
       continue;
     }
-    // No Chinese, or a "=>" / "==" line (not a sentence of the list): not a row.
-    if (!CHINESE_CHAR.test(line) || (line.startsWith('=') && !isExampleLine(line))) continue;
+    // No Chinese, or a "=>" / "==" line (not a sentence of the list), or an AI's change line
+    // ("! 女朋友 part of speech: v. → n."): not a row.
+    if (!CHINESE_CHAR.test(line) || (line.startsWith('=') && !isExampleLine(line)) || line.startsWith('!')) continue;
     const kind = isExampleLine(line) ? 'example' : isPartLine(line) ? 'part' : 'word';
     const { text: rest, unsure } = flagOf(kind === 'word' ? line : line.replace(/^(=|>+)\s*/, ''));
     const columns = stripLineDecoration(rest).split('|').map(c => c.trim());
+    // A saved list's mark on a sentence the sheets do not print (tab 2); tab 3 shows every line.
+    if (kind === 'example' && columns.length > 1 && columns[columns.length - 1].toLowerCase() === NOT_PRINTED) columns.pop();
     const at = columns.findIndex(c => CHINESE_CHAR.test(c));
     const { text, dropped } = sentenceText(kind === 'example' ? columns[at] : boxText(columns[at]));
     const { pinyin, said } = splitArrow(cleanText(columns[at + 1]));

@@ -54,9 +54,12 @@ Choose one way to bring in words:
 - **Open file…**: a `.txt`, a Word `.docx`, or a PDF that contains real text.
 - **A worksheet that is only a picture** (a scanned PDF or a photo): the app cannot read
   pictures. Instead:
-  1. Press **Copy AI prompt: words + characters** (vocabulary: every word with its characters
-     under it) or **Copy AI prompt: sentences** (every sentence, with its pinyin as said, an
-     English translation, and its chunks under it).
+  1. Open **Ask an AI** at the top of the app. Choose **My pages** and tick what you want back:
+     **Words** (every word with its part of speech, pinyin, meaning and its characters under
+     it), **Check the part of speech and meaning already there**, **Example sentences** (1–3
+     per word), **Sentences of the text** (every sentence with its pinyin as said, an English
+     translation and its chunks). Words, Check and Example sentences are ticked when the app
+     opens. Press **Copy prompt**.
   2. Open ChatGPT, Gemini or Claude, paste the prompt and attach the worksheet.
   3. Copy the AI's reply (the copy button of its code block is best), paste it into Hanzi Grid
      and press **Read text**.
@@ -67,6 +70,12 @@ Choose one way to bring in words:
      reply**. Words where the two disagree are marked.
 
 **Check every word.** You don't need to know Chinese for this: compare the **shapes**.
+
+- **The AI's changes** (with **Check the part of speech and meaning already there** ticked): when
+  the page printed a part of speech or a meaning that the AI found wrong, the AI fixes it and
+  lists the change. The word shows an orange note with what the page had; press **OK** once you
+  have read it (Edit changes it back). For your own list, the note waits: press **Use the AI's**
+  or **Keep mine**.
 
 - **Orange** = check this word: the AI was not sure, the two AIs disagree, the pinyin does not fit
   the number of characters, or a character is unusual (not among the 3,500 common characters).
@@ -82,25 +91,27 @@ Choose one way to bring in words:
   under it, so you practise both. **Unsplit** takes them away again. **Split all into
   characters** (under the list) does it for every word. Each character gets its syllable from
   the word's pinyin, with an orange note: tones can change inside a word (友 is *yǒu* on its
-  own, but *you* in 朋友). To get each character's own pinyin and meaning, press **Copy AI
-  prompt: pinyin, part of speech & meaning**, paste it into an AI chat, then paste the AI's
-  reply into the box at the top and press **Read text**: it fills in your list instead of
-  replacing it. It only fills what is missing (and the syllables taken from a word); pinyin,
+  own, but *you* in 朋友). To get each character's own pinyin and meaning, open **Ask an AI**,
+  choose **My list**, keep **Fill in missing** ticked and press **Copy prompt**; paste it into an
+  AI chat, then paste the AI's reply into the box on the Words tab and press **Read text**: it
+  fills in your list instead of replacing it. It only fills what is missing (and the syllables taken from a word); pinyin,
   parts of speech and meanings you typed yourself are kept.
 - **Parts of speech (词性 cíxìng)**: each word shows its part of speech after the pinyin, as the
   Chinese term, its pinyin and the English abbreviation: 名词 míngcí n. (noun), 动词 dòngcí v.
   (verb) and so on. The AI decides it: the worksheet and sentence prompts ask for it, and
-  **Copy AI prompt: pinyin, part of speech & meaning** asks for the words that have none yet.
+  **Ask an AI** with **My list** and **Fill in missing** asks for the words that have none yet.
   Set phrases such as 你好 have none. The characters under a word have none (only words and the
   chunks of a sentence do). **Edit** lets you choose one or two, or "none". Open **Parts of
   speech · 词性 cíxìng** under the list for all 16 with their pinyin and English. Every sheet
   prints it: on small boxes in grey in the print row right after the word.
 - **Example sentences** help you remember a word in context. Each word can have **1 to 3**.
-  Choose the settings on tab 2 under **Sentence sheet**: box size, **length of each sentence**
-  (1 line or 2 lines of boxes), **example sentences per phrase** (1–3) and the level (HSK 1–6).
-  Then press **Copy AI prompt: example sentences** (on tab 1 under the list, or on tab 2), paste
-  the prompt into an AI chat, then paste the AI's reply into the box at the top of tab 1 and
-  press **Read text**. Tab 1 shows what the button asks for.
+  In **Ask an AI**, under **Example sentences**, choose how many per word (1–3), the level (HSK
+  1–6) and the length (1 line or 2 lines of boxes; the box size is the sentence sheet's, on tab
+  2). With **My pages** the sentences come with the words; with **My list** the prompt asks for
+  the words of your list that still need them. Paste the AI's reply into the box on the Words
+  tab and press **Read text**.
+  - Each sentence has a **Print** tick. Untick the ones you don't want on the sheets: only
+    ticked sentences are printed, and **Save list** remembers your choice.
   - The prompt lists only the words that still need sentences, each with how many
     (`女朋友 (2)`), and asks for sentences that fill your rows of boxes: for example 8–17 boxes
     for one line of 10 mm boxes (18 per row).
@@ -176,15 +187,15 @@ For practising whole sentences. On tab 2, choose **Sheet type → Sentence sheet
 - Then the sentence in KaiTi with the print form under it (a long sentence carries on to the
   next row), then empty rows to copy it, and under the boxes its pinyin and English (on two
   lines for a sentence of more than 15 boxes).
-- Sentences from **Copy AI prompt: sentences** (a worksheet's sentences) are printed too, with
+- Sentences from **Sentences of the text** (a worksheet's sentences) are printed too, with
   their chunks above them in KaiTi.
 - **Box size**: 15 mm (12 per row), 12 mm (15 per row, best for long sentences) or 10 mm (18 per
   row). **Copies of each sentence**: 1–6; a sentence gets fewer when they would not fit on one
   page.
 - Paper, with 2 copies: sentences of up to 12 boxes fit 3 per page in 15 mm boxes (4 in 12 or
   10 mm); longer ones 1 per page in 15 mm boxes, 2 per page in 12 mm boxes.
-- Tab 2 lists the words that have no sentence yet: **Copy AI prompt: example sentences** on tab
-  1 asks for them.
+- Tab 2 lists the words that have no sentence to print yet: **Ask an AI** (My list, Example
+  sentences) asks for them.
 - The file is called `<list name>_sentences.pdf`.
 
 ### Tab 3 · Passage 稿纸
@@ -195,11 +206,11 @@ boxes at the start of each paragraph, and above every row a line to write the pi
 on its own: the word list of tabs 1 and 2 is not needed.
 
 1. **Get a passage.**
-   - **Copy AI prompt: write a passage** asks an AI for a new passage. Choose the **level** (HSK
-     1–6), the **length** (about 100, 150, 200 or 300 boxes) and, if you like, a **topic**
-     (我的房间, "my room") first.
-   - **Copy AI prompt: copy a passage** asks an AI to copy a textbook text (课文) from photos of
-     the pages, or from a text you paste under the prompt.
+   - In **Ask an AI** at the top, **Nothing** + **Write a passage** asks an AI for a new passage.
+     Choose the **level** (HSK 1–6), the **length** (about 100, 150, 200 or 300 boxes) and, if
+     you like, a **topic** (我的房间, "my room") first.
+   - **My pages** + **Copy the text onto 稿纸** asks an AI to copy a textbook text (课文) from
+     photos of the pages, or from a text you paste under the prompt.
    - Paste the AI's reply into the box and press **Read text**. You can also paste any Chinese
      text, or **Open file…** (`.txt`, `.docx`, a PDF with real text). The box keeps the text, so
      you can fix something and press **Read text** again.
@@ -247,7 +258,7 @@ device (close and reopen it) before opening such a list there.
 
 - [ ] Home Screen icon opens the app.
 - [ ] Turn on **Airplane Mode**, open the app: it still works.
-- [ ] **Copy AI prompt**, paste it into Notes: the prompt is there.
+- [ ] **Ask an AI** → **Copy prompt**, paste it into Notes: the prompt is there.
 - [ ] Paste an AI reply, press **Read text**: the words appear.
 - [ ] **Open file…** → pick a `.docx` and a PDF that has real text from the Files app: the words
       appear.

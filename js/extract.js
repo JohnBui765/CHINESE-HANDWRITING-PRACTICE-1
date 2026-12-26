@@ -39,6 +39,8 @@ import { readPartOfSpeech, isPartOfSpeechAbbreviation } from './parts-of-speech.
 export const PROMPT_EXAMPLES = [
   ['他', '你好', '奶奶', '看', '不客气', '一起', '李小雨', '老师'],
   ['你好！', '我叫李小雨。', '我买一本书。', '不客气。'],
+  // Words and sentences ticked together in Ask an AI: both examples in one.
+  ['他', '你好', '奶奶', '看', '你好！', '我叫李小雨。', '不客气', '一起', '李小雨', '老师', '我买一本书。', '不客气。'],
 ];
 
 // Every prompt has this line above its format example. A pasted text that has it is the prompt
@@ -94,6 +96,21 @@ export function examplesOf(entry) {
   return Array.isArray(entry && entry.examples) ? entry.examples : [];
 }
 
+// The example sentences that go on the sheets: the owner can untick "Print" on any of them
+// (print: false). The others are printed, as before.
+export function printedExamplesOf(entry) {
+  return examplesOf(entry).filter(sentence => sentence.print !== false);
+}
+
+// The last column of a saved "= " line for a sentence that is not printed.
+export const NOT_PRINTED = 'not printed';
+
+// A change line in an AI's reply (the "Check" box of Ask an AI): the AI replaced a meaning or a
+// part of speech that the page (or the list) had, and says so, with no "|":
+//   ! 女朋友 part of speech: v. → n. because it names a person
+// Older versions skip it: it has no "|".
+const CHANGE_LINE = /^!\s*(.+?)\s+(part of speech|meaning)\s*:\s*(.*?)\s*(?:→|->|=>)\s*(.*?)(?:\s+because\s+(.*?))?\s*$/i;
+
 // Adds an example sentence to an entry: at most `most`, never the same sentence twice. The same
 // sentence again only fills in its missing pinyin or English. The entry gets a new examples list
 // (the old one is not changed). Returns 'new' (added), 'more' (pinyin or English added) or ''.
@@ -111,6 +128,7 @@ export function addExample(entry, sentence, most = MOST_EXAMPLES) {
   if (examples.length >= most) return '';
   entry.examples = [...examples, {
     text: sentence.text, pinyin: sentence.pinyin || '', meaning: sentence.meaning || '', unsure: Boolean(sentence.unsure),
+    ...(sentence.print === false ? { print: false } : {}),
   }];
   return 'new';
 }
@@ -141,6 +159,7 @@ export function readText(text, fallbackName) {
       readHashLine(line, state);
       continue;
     }
+    if (readChangeLine(line, state)) continue;
     if (readPartLine(line, state)) continue;
     if (withExamples && readExampleLine(line, state)) continue;
     if (line.includes('|')) {
@@ -184,7 +203,13 @@ export function readReply(text, fallbackName) {
       readHashLine(line, state);
       continue;
     }
+    if (readChangeLine(line, state)) continue;
     if (readPartLine(line, state)) continue;
+    // An example sentence goes right under its word, before the word's character lines. An AI
+    // that puts it after them still means the word, not its last character.
+    if (EXAMPLE_LINE.test(line) && state.target && state.target.depth > 0 && !state.sentence) {
+      state.target = state.path[0];
+    }
     if (readExampleLine(line, state)) continue;
     // Only lines with "|" are word lines. Other lines (the AI's own remarks) are ignored.
     if (!line.includes('|')) continue;
@@ -360,7 +385,8 @@ export function toLessonText(name, entries) {
     for (const sentence of examplesOf(entry)) {
       const example = [sentence.text, cleanColumn(sentence.pinyin)];
       const meaning = cleanColumn(sentence.meaning);
-      if (meaning) example.push(meaning);
+      if (meaning || sentence.print === false) example.push(meaning);
+      if (sentence.print === false) example.push(NOT_PRINTED);
       out.push('= ' + example.join(' | ').trimEnd());
     }
   }
@@ -412,7 +438,9 @@ function makeEntry(word) {
 // path[d] is the line at depth d that the lines after it hang under (path[0] = the last word),
 // and target is the line the next "= " lines belong to.
 function newState() {
-  return { names: [], total: null, continueFrom: null, nothing: '', found: [], rest: '', whole: '', path: [], target: null };
+  return {
+    names: [], total: null, continueFrom: null, nothing: '', found: [], rest: '', whole: '', path: [], target: null, changes: [],
+  };
 }
 
 function addEntry(state, entry) {
@@ -487,6 +515,9 @@ function readExampleLine(line, state) {
   if (unsure) text = text.replace(/\?+\s*$/, '').trim();
   // The sentence is the first column with Chinese; then the pinyin, then the English.
   const columns = text.split('|').map(c => c.trim());
+  // A saved list marks a sentence the owner does not print: "= 我喜欢猫。 | … | … | not printed".
+  const print = !(columns.length > 1 && columns[columns.length - 1].toLowerCase() === NOT_PRINTED);
+  if (!print) columns.pop();
   const at = columns.findIndex(c => CHINESE_CHAR.test(c));
   const target = state.target;
   if (at === -1 || !target) return true;
@@ -494,6 +525,22 @@ function readExampleLine(line, state) {
   if (!sentence) return true;
   addExample(target, {
     text: sentence, pinyin: cleanPinyin(columns[at + 1]), meaning: cleanMeaning(columns.slice(at + 2)), unsure,
+    ...(print ? {} : { print: false }),
+  });
+  return true;
+}
+
+// A change line ("! 女朋友 part of speech: v. → n. because …"). Returns false when the line is
+// not one. Its word is the Chinese at its start.
+function readChangeLine(line, state) {
+  if (!line.startsWith('!')) return false;
+  const match = line.match(CHANGE_LINE);
+  if (!match) return false;
+  const word = boxText(match[1]);
+  if (!word) return false;
+  state.changes.push({
+    word, field: match[2].toLowerCase() === 'meaning' ? 'meaning' : 'partOfSpeech',
+    from: match[3].trim(), to: match[4].trim().replace(/[;,]$/, ''), reason: (match[5] || '').trim().replace(/[.]$/, ''),
   });
   return true;
 }
@@ -686,6 +733,7 @@ function makeResult(state, fallbackName, readAsReply) {
     echoedExample: false,
     continueFrom: state.continueFrom,
     nothing: state.nothing,
+    changes: state.changes,   // the AI's change lines: [{ word, field, from, to, reason }]
   };
 }
 

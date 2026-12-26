@@ -3,7 +3,7 @@
 
 import {
   readText, compareReplies, countSyllables, toLessonText, safeFileName, boxText, chineseChars, splitArrow, PUNCTUATION,
-  EXAMPLE_MAX_BOXES, SHORT_EXAMPLE_BOXES, MOST_EXAMPLES, isSentence, examplesOf, partOfSpeechFlags,
+  EXAMPLE_MAX_BOXES, SHORT_EXAMPLE_BOXES, MOST_EXAMPLES, isSentence, examplesOf, printedExamplesOf, partOfSpeechFlags,
 } from './extract.js';
 import {
   PARTS_OF_SPEECH, MOST_PARTS_OF_SPEECH, NO_PART_OF_SPEECH, partOfSpeechLabel, partsOfSpeechOf,
@@ -18,11 +18,14 @@ import {
 import { loadSettings, saveSettings, loadCurrent, saveCurrent, saveFile, copyText as copyToClipboard } from './store.js';
 import { makePdf as makePdfInWorker } from './pdf-maker.js';
 import { initPassageTab } from './passage-tab.js';
+import { passagePrompt } from './passage.js';
+import { ASK_BOXES, defaultTicks, askAvailable, tickBox, askTarget, pagesPrompt, isPromptPieceError } from './ask.js';
 import { KAI_FONT_NAMES, canReadComputerFonts, computerFontPermission, readKaiTi } from './kai-font.js';
 import {
   splitEntries, canSplit, unsplit, deleteEntry, moveEntry, repeatFlags, printedEntries, partIndexes, groupEnd,
-  allInList, fillIn, pinyinPrompt, isPinyinPromptExample, examplePrompt, isExamplePromptExample, dropLongExamples,
-  pinyinFits, sentencePinyinFits, upgradeEntries,
+  allInList, fillIn, isPinyinPromptExample, isExamplePromptExample, isFillPromptExample, dropLongExamples,
+  pinyinFits, sentencePinyinFits, upgradeEntries, listAskPrompt, pinyinPromptCount, sentencesNeeded,
+  attachChanges, resolveChange, pendingChanges,
 } from './listedit.js';
 
 // ---------------------------------------------------------------------------------------
@@ -52,11 +55,12 @@ function isCommon(ch) {
 let kaitiBytes = null;          // Windows' KaiTi, read from this computer
 let kaiPermission = 'prompt';   // may the app read fonts from this computer?
 let kaiNote = '';               // why KaiTi is not in use, shown under the choice
-let promptText = '';         // the AI prompt for words (+ characters)
-let sentencePromptText = ''; // the AI prompt for sentences (+ chunks)
-let pinyinPromptText = '';   // the AI prompt for pinyin and meanings
-let examplePromptText = '';  // the AI prompt for example sentences (the app fills in the numbers)
-const passagePrompts = { write: '', copy: '' };   // tab 3's two prompts
+// The prompt files (prompts/), loaded at start-up. Ask an AI joins them (ask.js).
+const promptFiles = { loaded: false };
+// Ask an AI: what the owner sends with the prompt, and the boxes ticked. Both go back to the
+// defaults each time the app opens (part of speech and example sentences first).
+let askSource = 'pages';
+let askTicks = defaultTicks('pages');
 let passageTab = null;       // tab 3 (passage-tab.js), once it is started
 
 // An English translation longer than this makes the example line print smaller: a warning.
@@ -122,7 +126,7 @@ function checkEntry(entry, index) {
   if (entry.splitFrom && entry.pinyin) {
     warnings.push(`Pinyin taken from ${entry.splitFrom}: check it on its own (tones can change inside a word)`);
   } else if (entry.splitFrom) {
-    warnings.push(`The pinyin of ${entry.splitFrom} could not be split: add it with Edit or “Copy AI prompt: pinyin, part of speech & meaning”`);
+    warnings.push(`The pinyin of ${entry.splitFrom} could not be split: add it with Edit or Ask an AI (My list, Fill in missing)`);
   }
   const fits = isSentence(entry.word) ? sentencePinyinFits : pinyinFits;
   if (entry.pinyin && !fits(entry.pinyin, chars)) {
@@ -138,7 +142,9 @@ function checkEntry(entry, index) {
     errors.push(`Not in the app's fonts: ${missing.join(' ')} (a traditional or rare character?)`);
   }
   const sentences = examplesOf(entry);
-  sentences.forEach((sentence, k) => checkExample(entry, sentence, k, sentences.length, warnings, errors));
+  // The first sentence with its Print tick on is the one under the word on large boxes.
+  const firstPrinted = sentences.findIndex(sentence => sentence.print !== false);
+  sentences.forEach((sentence, k) => checkExample(entry, sentence, k, sentences.length, warnings, errors, k === firstPrinted));
   if (settings.sheetType === 'practice') {
     // Missing pinyin or meaning never blocks printing; the spot is just left empty.
     if (!entry.pinyin) warnings.push('No pinyin: left empty on the practice sheet');
@@ -153,10 +159,10 @@ function checkEntry(entry, index) {
   return { warnings, errors };
 }
 
-// What the grid sheet (layout.js) knows of an entry's example sentences: the first one, which
-// is printed under its word on the large-box sheet when it is short.
+// What the grid sheet (layout.js) knows of an entry's example sentences: the first one with its
+// Print tick on, which is printed under its word on the large-box sheet when it is short.
 function exampleItem(entry) {
-  const first = examplesOf(entry)[0];
+  const first = printedExamplesOf(entry)[0];
   return { example: first ? first.text : '', examplePinyin: first ? first.pinyin : '', exampleMeaning: first ? first.meaning : '' };
 }
 
@@ -176,18 +182,20 @@ function checkSentence(text, warnings, errors) {
   }
 }
 
-// The checks of one example sentence (number k + 1 of `total`). Every sentence is printed on the
-// sentence sheet; the first one is also printed under its word on the large-box sheet when it is
-// short (12 boxes or fewer). Only where it is printed can a problem with it block printing;
-// elsewhere the same problem is a warning. With several sentences, each message says which one.
-function checkExample(entry, sentence, k, total, warnings, errors) {
+// The checks of one example sentence (number k + 1 of `total`). Every sentence with its Print
+// tick on is printed on the sentence sheet; the first of them (`first`) is also printed under its
+// word on the large-box sheet when it is short (12 boxes or fewer). Only where it is printed can a
+// problem with it block printing; elsewhere the same problem is a warning. With several
+// sentences, each message says which one.
+function checkExample(entry, sentence, k, total, warnings, errors, first) {
   const text = sentence.text;
   const chars = chineseChars(text);
   const boxes = [...text].length;
   const label = total > 1 ? `Sentence ${k + 1}: ` : '';
-  const onSentenceSheet = settings.sheetType === 'sentences';
+  const ticked = sentence.print !== false;
+  const onSentenceSheet = settings.sheetType === 'sentences' && ticked;
   const printed = onSentenceSheet ||
-    (settings.sheetType === 'grid' && settings.boxSize === 'large' && k === 0 && boxes <= SHORT_EXAMPLE_BOXES);
+    (settings.sheetType === 'grid' && settings.boxSize === 'large' && first && boxes <= SHORT_EXAMPLE_BOXES);
   const warn = message => warnings.push(label + message);
   const fail = message => (printed ? errors : warnings).push(label + message);
   if (sentence.unsure) warn('The AI was not sure of the example sentence (?)');
@@ -251,23 +259,49 @@ function pinyinText(entry) {
 }
 
 // One example sentence on the check screen (number k + 1 of `total`), with its word underlined
-// as on the sheet.
-function exampleView(entry, sentence, k, total) {
+// as on the sheet, and its Print tick: only ticked sentences go on the sheets.
+function exampleView(entry, sentence, k, total, index) {
   const text = sentence.text;
   const where = exampleUnderline({ word: entry.word, example: text });
   const shown = where
     ? [text.slice(0, where.start), el('u', {}, text.slice(where.start, where.end)), text.slice(where.end)]
     : [text];
-  // Only the first sentence is printed under its word on the large-box sheet, and only when it
-  // has 12 boxes or fewer.
+  // Only the first ticked sentence is printed under its word on the large-box sheet, and only
+  // when it has 12 boxes or fewer.
   const boxes = [...text].length;
-  return el('div', { class: 'example' },
-    total > 1 ? `${k + 1}. ` : null,
+  const ticked = sentence.print !== false;
+  const first = examplesOf(entry).findIndex(s => s.print !== false) === k;
+  return el('div', { class: ticked ? 'example' : 'example not-printed' },
+    el('label', { class: 'print-tick' },
+      el('input', { type: 'checkbox', 'data-action': 'print-example', 'data-index': index, 'data-k': k, checked: ticked ? true : null }),
+      total > 1 ? `Print ${k + 1}` : 'Print'),
     el('span', { class: 'example-zh', lang: 'zh' }, ...shown),
     sentence.pinyin ? ` ${sentence.pinyin}` : null,
     sentence.meaning ? ` - ${sentence.meaning}` : null,
-    k === 0 && boxes > SHORT_EXAMPLE_BOXES
+    first && boxes > SHORT_EXAMPLE_BOXES
       ? el('span', { class: 'example-long' }, ` · ${boxes} boxes: printed on the sentence sheet only`) : null);
+}
+
+// The AI's changes on an entry (the Check box of Ask an AI). From a new list read from pages,
+// the AI's value is already in place and the note says what the page had; from a list that was
+// filled in, the owner chooses "Use the AI's" or "Keep mine".
+function changeNotes(entry, index) {
+  return (entry.changes || []).map(change => {
+    const what = change.field === 'meaning' ? 'meaning' : 'part of speech';
+    const why = change.reason ? ` (${change.reason})` : '';
+    const more = { 'data-field': change.field };
+    if (change.pending) {
+      return el('div', { class: 'change' },
+        `The AI suggests another ${what}: ${change.from || '(none)'} → ${change.to}${why}.`,
+        el('div', { class: 'actions' },
+          button('change-use', index, 'Use the AI\u2019s', more),
+          button('change-keep', index, 'Keep mine', more)));
+    }
+    return el('div', { class: 'change' },
+      `The AI changed what the page printed: ${what} ${change.from || '(none)'} → ${change.to}${why}. ` +
+      'Edit it if you disagree.',
+      el('div', { class: 'actions' }, button('change-keep', index, 'OK', more)));
+  });
 }
 
 function editForm(entry, index) {
@@ -336,7 +370,8 @@ function wordRow(entry, index, repeat) {
       el('span', { class: 'kai' }, entry.word),
       el('span', { class: 'print' }, entry.word)),
     el('div', { class: 'info' }, ...(info.length ? info : ['no pinyin']),
-      ...examplesOf(entry).map((sentence, k, all) => exampleView(entry, sentence, k, all.length))),
+      ...examplesOf(entry).map((sentence, k, all) => exampleView(entry, sentence, k, all.length, index))),
+    ...changeNotes(entry, index),
   );
   if (repeat) {
     item.append(
@@ -387,8 +422,14 @@ function render() {
     notices.push(`${greyed} repeat(s) in grey: a word is printed only the first time it appears. ` +
       'Press “Print again” to print one anyway.');
   }
+  const waiting = pendingChanges(list.entries);
+  if (waiting) {
+    notices.push(`${waiting} change(s) from the AI wait for you: choose \u201cUse the AI\u2019s\u201d or ` +
+      '\u201cKeep mine\u201d on the orange notes.');
+  }
   $('notices').replaceChildren(...notices.map(text => el('p', { class: 'notice' }, text)));
   renderSheetTab();
+  renderAsk();
 }
 
 function renderSheetTab() {
@@ -406,12 +447,7 @@ function renderSheetTab() {
   for (const radio of document.querySelectorAll('input[name="sentence-box"]')) {
     radio.checked = Number(radio.value) === settings.sentenceBox;
   }
-  for (const radio of document.querySelectorAll('input[name="example-lines"]')) {
-    radio.checked = Number(radio.value) === settings.exampleLines;
-  }
-  $('example-count').value = String(settings.exampleCount);
-  $('example-level').value = String(settings.exampleLevel);
-  $('example-settings').textContent = exampleSettingsText();
+  $('sentence-message').textContent = sentenceSheetHint();
   $('grid-options').hidden = practice || sentences;
   $('practice-options').hidden = !practice;
   $('sentence-options').hidden = !sentences;
@@ -447,8 +483,8 @@ function sheetProblem() {
   if (settings.sheetType === 'sentences') {
     const items = sentenceItems(list.entries);
     if (!items.length) {
-      return 'There are no sentences in the list yet. On tab 1, “Copy AI prompt: example sentences” asks an AI ' +
-        'for a sentence for each word.';
+      return 'There are no sentences to print yet. Ask an AI at the top (My list, Example sentences) asks an AI ' +
+        'for a sentence for each word; on tab 1 each sentence has a Print tick.';
     }
     // The sheet also prints the sentences of grey repeats, whose rows show no errors.
     const missing = [...new Set(items.flatMap(item => [...item.text]).filter(ch => !PUNCTUATION.includes(ch) && !fontChars.has(ch)))];
@@ -459,21 +495,29 @@ function sheetProblem() {
   return '';
 }
 
-// What "Copy AI prompt: example sentences" asks for, from the sentence sheet's settings.
+// How long the example sentences that Ask an AI asks for are, from the sentence sheet's box size.
 function exampleSettingsText() {
   const { min, max } = askedLength(settings.sentenceBox, settings.exampleLines);
-  return `It asks for ${settings.exampleCount} sentence(s) per phrase at HSK ${settings.exampleLevel}, ${min}–${max} boxes ` +
-    `long (to fit ${settings.sentenceBox} mm boxes on ${linesText(settings.exampleLines)}). Change this on tab 2 under ` +
-    'Sentence sheet.';
+  return `${min}\u2013${max} boxes each, to fit the sentence sheet\u2019s ${settings.sentenceBox} mm boxes on ` +
+    `${linesText(settings.exampleLines)} (box size on the Sheet tab).`;
+}
+
+// Tab 2, sentence sheet: how many example sentences are ticked to print.
+function sentenceSheetHint() {
+  const printed = printedEntries(list.entries);
+  const all = printed.reduce((n, entry) => n + examplesOf(entry).length, 0);
+  const ticked = printed.reduce((n, entry) => n + printedExamplesOf(entry).length, 0);
+  return all ? `${ticked} of ${all} example sentence(s) have their Print tick on (on the Words tab). Ask an AI at the ` +
+    'top asks for more.' : 'Ask an AI at the top (My list, Example sentences) asks an AI for example sentences.';
 }
 
 // Tab 2: where the example sentences are printed. A word's first sentence, when short (12 boxes
 // or fewer), is printed under it on the large-box sheet; every sentence is on the sentence sheet.
 function exampleNote() {
-  const withExample = printedEntries(list.entries).filter(entry => examplesOf(entry).length);
+  const withExample = printedEntries(list.entries).filter(entry => printedExamplesOf(entry).length);
   if (!withExample.length || settings.sheetType === 'sentences') return '';
   if (settings.sheetType === 'grid' && settings.boxSize === 'large') {
-    const long = withExample.filter(entry => [...examplesOf(entry)[0].text].length > SHORT_EXAMPLE_BOXES).length;
+    const long = withExample.filter(entry => [...printedExamplesOf(entry)[0].text].length > SHORT_EXAMPLE_BOXES).length;
     return long ? `${long} example sentence(s) have more than ${SHORT_EXAMPLE_BOXES} boxes: they are not printed under ` +
       'their word. The sentence sheet prints them.' : '';
   }
@@ -487,13 +531,13 @@ function renderNoSentence() {
   box.replaceChildren();
   if (settings.sheetType !== 'sentences') return;
   const words = printedEntries(list.entries)
-    .filter(entry => !(entry.depth > 0) && !isSentence(entry.word) && !examplesOf(entry).length)
+    .filter(entry => !(entry.depth > 0) && !isSentence(entry.word) && !printedExamplesOf(entry).length)
     .map(entry => entry.word);
   if (!words.length) return;
   box.append(
-    el('p', { class: 'notice' }, `No sentence (${words.length}): ${words.join(', ')}`),
-    el('p', { class: 'hint' }, 'These words are not on the sentence sheet. “Copy AI prompt: example sentences” ' +
-      'below asks an AI for sentences for them.'));
+    el('p', { class: 'notice' }, `No sentence to print (${words.length}): ${words.join(', ')}`),
+    el('p', { class: 'hint' }, 'These words are not on the sentence sheet. Ask an AI at the top (My list, Example ' +
+      'sentences) asks an AI for sentences for them; a sentence with its Print tick off is left out.'));
 }
 
 // Grid and practice sheets: say which printed words have no part of speech (they still print).
@@ -507,8 +551,8 @@ function renderNoPartOfSpeech() {
   if (!words.length) return;
   box.append(
     el('p', { class: 'notice' }, `No part of speech (${words.length}): ${words.join(', ')}`),
-    el('p', { class: 'hint' }, 'They print without one. \u201cCopy AI prompt: pinyin, part of speech & meaning\u201d ' +
-      'on tab 1 asks an AI for them (set phrases such as 你好 get \u201cnone\u201d); Edit sets one by hand.'));
+    el('p', { class: 'hint' }, 'They print without one. Ask an AI at the top (My list, Fill in missing) asks an AI ' +
+      'for them (set phrases such as 你好 get \u201cnone\u201d); Edit sets one by hand.'));
 }
 
 // Practice sheet: say which words have no pinyin or no meaning (they still print).
@@ -599,11 +643,11 @@ function useResult(result, second = null) {
     showMessage('No Chinese words found in this text.', 'problem');
     return;
   }
-  // A reply to "Copy AI prompt: pinyin, part of speech & meaning" or "… example sentences" (lines without page
-  // numbers): every pasted line with pinyin, a meaning or an example sentence is a word already
-  // in the list, so it fills in what is missing instead of replacing the list. An answer with
-  // page numbers is always a new list.
-  if (!second && (isPinyinPromptExample(entries, list.entries) || isExamplePromptExample(entries, list.entries))) {
+  // A reply to Ask an AI with "My list" (lines without page numbers): every pasted line with
+  // pinyin, a meaning or an example sentence is a word already in the list, so it fills in what
+  // is missing instead of replacing the list. An answer with page numbers is always a new list.
+  if (!second && (isPinyinPromptExample(entries, list.entries) || isExamplePromptExample(entries, list.entries) ||
+      isFillPromptExample(entries, list.entries))) {
     showMessage('This reply only repeats the example from the prompt. Paste the AI\u2019s real answer.', 'problem');
     return;
   }
@@ -612,7 +656,7 @@ function useResult(result, second = null) {
   // too small. The word stays without one, so the example sentences prompt asks for it again.
   const long = dropLongExamples(entries);
   entries = long.entries;
-  const again = ': press \u201cCopy AI prompt: example sentences\u201d again to get new ones.';
+  const again = ': ask the AI again (Ask an AI at the top, My list) to get new ones.';
   let longNote = long.count
     ? ` ${long.count} example sentence(s) had more than ${EXAMPLE_MAX_BOXES} boxes and were not added (${long.dropped.join(', ')})${again}`
     : '';
@@ -626,6 +670,20 @@ function useResult(result, second = null) {
         `${linesText(settings.exampleLines)} and were not added (${unfit.dropped.join(', ')})${again}`;
     }
     const filled = fillIn(list.entries, entries, settings.exampleCount);
+    // The AI's change lines (the Check box) wait for the owner's choice on each word.
+    const changes = attachChanges(filled.updated ? filled.entries : list.entries, result.changes, true);
+    const changeNote = changes.attached
+      ? ` The AI suggests ${changes.attached} change(s) to your list: choose \u201cUse the AI\u2019s\u201d or ` +
+        '\u201cKeep mine\u201d on each orange note.' : '';
+    const unknownNote = changes.unknown.length
+      ? ` (${changes.unknown.length} change line(s) did not fit a word of your list: ${changes.unknown.join(', ')}.)` : '';
+    if (!filled.updated && changes.attached) {
+      list.entries = changes.entries;
+      editing = -1;
+      showMessage(`${changeNote.trim()}${unknownNote}${longNote}`, 'ok');
+      listChanged();
+      return;
+    }
     if (!filled.updated) {
       if (longNote) {
         showMessage(`Nothing was added.${longNote}`, 'problem');
@@ -635,14 +693,15 @@ function useResult(result, second = null) {
       }
       return;
     }
-    list.entries = filled.entries;
+    list.entries = changes.entries;
     list.notices = list.notices.filter(notice => !notice.startsWith('Split '));
     editing = -1;
     const done = [];
     if (filled.filled) done.push(`Filled in the pinyin, part of speech or meaning of ${filled.filled} word(s) in your list.`);
     if (filled.examples) done.push(`Added ${filled.sentences} example sentence(s) to ${filled.examples} word(s) in your list.`);
     if (filled.completed) done.push(`Added the missing pinyin or English to ${filled.completed} example sentence(s).`);
-    showMessage(`${done.join(' ')}${longNote} (To start a new list instead, press “Clear list” first.)`, 'ok');
+    showMessage(`${done.join(' ')}${changeNote}${unknownNote}${longNote} (To start a new list instead, press ` +
+      '\u201cClear list\u201d first.)', 'ok');
     listChanged();
     return;
   }
@@ -651,15 +710,17 @@ function useResult(result, second = null) {
   if (result.total !== null && result.total !== undefined && result.total !== result.lines) {
     notices.push(`The AI wrote “total: ${result.total}” but the reply has ${result.lines} word line(s). A word may be missing.`);
   }
-  list = {
-    name: result.name,
-    entries: entries.map(entry => ({ ...entry, splitFrom: '', again: false, rows: settings.defaultRows })),
-    notices,
-  };
+  // The AI's change lines (the Check box): its value is already on the word line; each word
+  // gets a note with what the page had.
+  const changes = attachChanges(entries.map(entry => ({ ...entry, splitFrom: '', again: false, rows: settings.defaultRows })),
+    result.changes, false);
+  list = { name: result.name, entries: changes.entries, notices };
   editing = -1;
   const words = entries.filter(entry => !(entry.depth > 0)).length;
   const parts = entries.length - words;
-  showMessage(`Read ${words} word(s)${parts ? ` with ${parts} line(s) under them` : ''}.${longNote}`, 'ok');
+  const changeNote = changes.attached
+    ? ` The AI changed ${changes.attached} part(s) of speech or meaning(s) that the page printed: see the orange notes.` : '';
+  showMessage(`Read ${words} word(s)${parts ? ` with ${parts} line(s) under them` : ''}.${changeNote}${longNote}`, 'ok');
   listChanged();
 }
 
@@ -680,7 +741,7 @@ async function openFile(file) {
   try {
     const read = await readFile(file);
     if (read.picture) {
-      showMessage('This PDF is a picture, there is no text inside. Use “Copy AI prompt”, then paste the AI’s reply here.', 'problem');
+      showMessage('This PDF is a picture, there is no text inside. Use Ask an AI at the top (My pages), then paste the AI’s reply here.', 'problem');
       return;
     }
     useResult(readText(read.text, read.name));
@@ -690,75 +751,145 @@ async function openFile(file) {
 }
 
 // Copies text to the clipboard (store.js). If copying is not allowed, the text is shown in
-// the box on tab 1 (the button may be on tab 2).
+// the box in Ask an AI, which opens.
 function copyText(text, onCopied) {
-  copyToClipboard(text, $('prompt-box'), onCopied, () => {
-    if ($('panel-words').hidden) showTab('words');
-  });
+  copyToClipboard(text, $('prompt-box'), onCopied, () => { $('ask').open = true; });
 }
 
-// The two prompts for worksheets: words with their characters, or sentences with their chunks.
-function copyPrompt(text) {
-  if (!text) {
-    showMessage('The prompt is not loaded yet. Try again in a moment.', 'problem');
-    return;
-  }
-  copyText(text,
-    () => showMessage('AI prompt copied. Paste it into ChatGPT, Gemini or Claude with your worksheet.', 'ok'));
+// ---------------------------------------------------------------------------------------
+// Ask an AI (ask.js decides which boxes go together and joins the prompt files)
+// ---------------------------------------------------------------------------------------
+
+function askMessage(text, kind = '') {
+  $('ask-message').textContent = text;
+  $('ask-message').className = 'message ' + kind;
 }
 
-// The prompt that asks an AI for the pinyin, part of speech and meaning of the words that need
-// them (split characters, words without pinyin, part of speech or meaning), with those words
-// added at the end.
-function copyPinyinPrompt() {
-  if (!pinyinPromptText) {
-    listMessage('The prompt is not loaded yet. Try again in a moment.', 'problem');
-    return;
-  }
-  const text = pinyinPrompt(pinyinPromptText, list.entries);
-  if (!text) {
-    listMessage('Every word already has its own pinyin, part of speech and meaning.', 'ok');
-    return;
-  }
-  copyText(text, () => listMessage(
-    'Prompt copied, with the words that need pinyin, a part of speech or a meaning. Paste it into an AI chat, then paste ' +
-    'the AI\u2019s reply into the box at the top and press \u201cRead text\u201d: it fills in your list.', 'ok'));
-}
-
-// The prompt that asks an AI for example sentences: as many per word as the setting says (only
-// the ones each word still needs), at the chosen HSK level, each long enough to fill the chosen
-// lines of the sentence sheet's boxes but never longer. `show` puts the message on the tab the
-// button is on.
-function copyExamplePrompt(show) {
-  if (!examplePromptText) {
-    show('The prompt is not loaded yet. Try again in a moment.', 'problem');
-    return;
-  }
+// The numbers the example sentences prompt asks for: from the settings in Ask an AI and the
+// sentence sheet's box size.
+function exampleValues() {
   const box = settings.sentenceBox;
   const lines = settings.exampleLines;
   const { min, max } = askedLength(box, lines);
-  const text = examplePrompt(examplePromptText, list.entries, settings.exampleCount, {
-    LEVEL: `HSK ${settings.exampleLevel}`, MIN: min, MAX: max, LIMIT: mostBoxes(box, lines), ROW: sentenceColumns(box),
-    WORDS: lines === 2 ? 20 : 10,
-  });
-  if (!text) {
-    const words = list.entries.some(entry => !(entry.depth > 0) && !isSentence(entry.word));
-    show(!list.entries.length ? 'The list is empty.'
-      : words ? `Every word already has ${settings.exampleCount} example sentence(s).`
-      : 'There is no word to ask about: sentences (and the lines under them) get no example sentence.', 'ok');
-    return;
-  }
-  copyText(text, () => show(
-    `Prompt copied: ${settings.exampleCount} sentence(s) per phrase, HSK ${settings.exampleLevel}, ${min}\u2013${max} boxes ` +
-    `(for ${box} mm boxes on ${linesText(lines)}), for the words that still need sentences. Paste it into an AI chat, ` +
-    'then paste the AI\u2019s reply into the box at the top of tab 1 and press \u201cRead text\u201d: it fills in your list.', 'ok'));
+  return {
+    COUNT: settings.exampleCount, LEVEL: `HSK ${settings.exampleLevel}`, MIN: min, MAX: max,
+    LIMIT: mostBoxes(box, lines), ROW: sentenceColumns(box), WORDS: lines === 2 ? 20 : 10,
+  };
 }
 
-// The message line under the button on tab 2.
-function sentenceMessage(text, kind = '') {
-  const box = $('sentence-message');
-  box.textContent = text;
-  box.className = 'message ' + kind;
+// The box names, short, for the line at the top of the area.
+function askNames() {
+  const names = {
+    words: 'Words', check: 'Check', examples: `${settings.exampleCount} example sentence(s) per word`,
+    sentences: 'Sentences', fill: 'Fill in missing', copyText: 'Copy onto 稿纸', write: 'Write a passage',
+  };
+  return ASK_BOXES.filter(box => askTicks[box]).map(box => names[box]);
+}
+
+// With "My list": how many words each box would ask about, shown under it.
+function askCountNote(box) {
+  if (askSource !== 'list') return '';
+  if (!list.entries.length) return 'Your list is empty';
+  if (box === 'fill') {
+    const n = pinyinPromptCount(list.entries);
+    return n ? `${n} item(s) need it` : 'Nothing is missing';
+  }
+  if (box === 'examples') {
+    const n = sentencesNeeded(list.entries, settings.exampleCount).size;
+    return n ? `${n} word(s) need sentences` : `Every word has ${settings.exampleCount}`;
+  }
+  return '';
+}
+
+function renderAsk() {
+  for (const radio of document.querySelectorAll('input[name="ask-source"]')) radio.checked = radio.value === askSource;
+  const available = askAvailable(askSource, askTicks);
+  for (const box of ASK_BOXES) {
+    const input = $(`ask-${box}`);
+    input.checked = Boolean(askTicks[box]);
+    input.disabled = !available[box].enabled;
+    $(`ask-row-${box}`).classList.toggle('off', !available[box].enabled);
+    $(`ask-why-${box}`).textContent = available[box].why || askCountNote(box);
+  }
+  $('example-count').value = String(settings.exampleCount);
+  $('example-level').value = String(settings.exampleLevel);
+  $('example-lines').value = String(settings.exampleLines);
+  $('example-settings').textContent = exampleSettingsText();
+  $('passage-level').value = String(settings.passageLevel);
+  $('passage-length').value = String(settings.passageLength);
+  if (document.activeElement !== $('passage-topic')) $('passage-topic').value = settings.passageTopic;
+  const names = askNames();
+  const source = { pages: 'My pages', list: 'My list', nothing: 'Nothing sent' }[askSource];
+  $('ask-summary').textContent = names.length ? `${source}: ${names.join(' + ')}` : `${source}: no box ticked`;
+}
+
+function askChoose(source) {
+  askSource = source;
+  askTicks = defaultTicks(source);
+  askMessage('');
+  renderAsk();
+}
+
+function askTick(box, on) {
+  askTicks = tickBox(askSource, askTicks, box, on);
+  askMessage('');
+  renderAsk();
+}
+
+// "Copy prompt": the prompt for the ticked boxes. Then the area folds to its top line and the
+// tab where the reply goes opens.
+function copyAsk() {
+  const target = askTarget(askSource, askTicks);
+  if (!target) {
+    askMessage('Tick at least one box.', 'problem');
+    return;
+  }
+  if (!promptFiles.loaded) {
+    askMessage('The prompts are not loaded yet. Try again in a moment.', 'problem');
+    return;
+  }
+  const where = target === 'passage' ? 'the Passage tab' : 'the Words tab';
+  let text = '';
+  let done = '';
+  try {
+    if (askSource === 'nothing') {
+      text = passagePrompt(promptFiles.passageWrite,
+        { level: settings.passageLevel, length: settings.passageLength, topic: settings.passageTopic });
+      done = `Prompt copied: a passage at HSK ${settings.passageLevel} of about ${settings.passageLength} boxes. Paste ` +
+        `it into ChatGPT, Gemini or Claude, then paste the reply on ${where}.`;
+    } else if (target === 'passage') {
+      text = promptFiles.passageCopy;
+      done = 'Prompt copied. Paste it into ChatGPT, Gemini or Claude with your textbook pages, then paste the reply ' +
+        `on ${where}.`;
+    } else if (askSource === 'pages') {
+      text = pagesPrompt(promptFiles, askTicks, exampleValues());
+      done = `Prompt copied (${askNames().join(' + ')}). Paste it into ChatGPT, Gemini or Claude with your pages, ` +
+        `then paste the reply on ${where} and press \u201cRead text\u201d.`;
+    } else {
+      if (!list.entries.length) {
+        askMessage('Your list is empty. Read your pages or a list first.', 'problem');
+        return;
+      }
+      text = listAskPrompt(promptFiles, list.entries, askTicks, settings.exampleCount, exampleValues());
+      if (!text) {
+        askMessage('Nothing to ask about: every word already has what the ticked boxes ask for.', 'ok');
+        return;
+      }
+      done = 'Prompt copied, with the words of your list that need it. Paste it into an AI chat, then paste the ' +
+        `reply on ${where} and press \u201cRead text\u201d: it fills in your list.`;
+    }
+  } catch (error) {
+    if (!isPromptPieceError(error)) throw error;
+    askMessage(`A prompt file was changed and its parts no longer fit (${error.message}). Untick Check or Example ` +
+      'sentences, or put the prompt file back.', 'problem');
+    return;
+  }
+  copyText(text, () => {
+    askMessage(done, 'ok');
+    $('ask').open = false;
+    $('ask-summary').textContent = `Copied: ${$('ask-summary').textContent}. Paste the reply on ${where}.`;
+    showTab(target === 'passage' ? 'passage' : 'words');
+  });
 }
 
 // ---------------------------------------------------------------------------------------
@@ -831,6 +962,10 @@ function onListClick(event) {
     case 'once':
       entries[index].again = false;
       break;
+    case 'change-use':
+    case 'change-keep':
+      list.entries = resolveChange(entries, index, target.dataset.field, target.dataset.action === 'change-use');
+      break;
     default:
       return;
   }
@@ -839,6 +974,20 @@ function onListClick(event) {
 
 function onListChange(event) {
   const input = event.target;
+  if (input.dataset.action === 'print-example') {
+    // The Print tick of an example sentence: only ticked sentences go on the sheets.
+    const entry = list.entries[Number(input.dataset.index)];
+    const k = Number(input.dataset.k);
+    entry.examples = examplesOf(entry).map((sentence, i) => {
+      if (i !== k) return sentence;
+      const next = { ...sentence };
+      if (input.checked) delete next.print;
+      else next.print = false;
+      return next;
+    });
+    listChanged();
+    return;
+  }
   if (input.dataset.action !== 'rows-number') return;
   const index = Number(input.dataset.index);
   const entry = list.entries[index];
@@ -869,7 +1018,7 @@ function splitAll() {
 
 function addSplitNotice({ split }) {
   const text = `Split ${split} word(s): their characters are listed under them. Pinyin taken from a word ` +
-    'needs checking and meanings may be empty: \u201cCopy AI prompt: pinyin, part of speech & meaning\u201d fills them in.';
+    'needs checking and meanings may be empty: Ask an AI at the top (My list, Fill in missing) fills them in.';
   list.notices = [...list.notices.filter(notice => !notice.startsWith('Split ')), text];
 }
 
@@ -897,13 +1046,16 @@ function onEditSubmit(event) {
     }
     if ([...text].length > EXAMPLE_MAX_BOXES) {
       problem(`Example sentence ${k + 1} has ${[...text].length} boxes; at most ${EXAMPLE_MAX_BOXES} print well. ` +
-        'Shorten it, or empty the box and use \u201cCopy AI prompt: example sentences\u201d.');
+        'Shorten it, or empty the box and ask the AI for a new one (Ask an AI at the top, My list).');
       return;
     }
     if (!text || examples.some(sentence => sentence.text === text)) continue;
+    // A sentence that stays keeps its Print tick.
+    const before = examplesOf(list.entries[index]).find(sentence => sentence.text === text);
     examples.push({
       text, pinyin: oneLine(form.elements[`examplePinyin${k}`].value), meaning: oneLine(form.elements[`exampleMeaning${k}`].value),
       unsure: false,   // the owner has checked it
+      ...(before && before.print === false ? { print: false } : {}),
     });
   }
   // A changed word no longer matches its lines under it: they go (Split makes new ones).
@@ -929,6 +1081,8 @@ function onEditSubmit(event) {
     splitFrom: '',   // the owner has checked the pinyin
     examples,
   });
+  // The owner has decided: the AI's change notes go.
+  delete list.entries[index].changes;
   // A word turned into a sentence (punctuation added) has no part of speech.
   if (!partOfSpeechFlags(list.entries)[index]) list.entries[index].partOfSpeech = '';
   editing = -1;
@@ -1151,24 +1305,21 @@ function lines(text) {
 }
 
 async function loadData() {
-  const [commonText, fontText, prompt, sentencePrompt, pinyinPromptFile, examplesPromptFile, passageWrite, passageCopy] = await Promise.all([
+  const files = {
+    worksheet: 'worksheet.txt', sentences: 'sentences.txt', worksheetSentences: 'worksheet-sentences.txt',
+    addExamples: 'add-examples.txt', addCheckPages: 'add-check-pages.txt', pinyin: 'pinyin-meaning.txt',
+    examples: 'examples.txt', pinyinExamples: 'pinyin-examples.txt', addCheckList: 'add-check-list.txt',
+    passageWrite: 'passage-write.txt', passageCopy: 'passage-copy.txt',
+  };
+  const [commonText, fontText, ...texts] = await Promise.all([
     loadText('data/common3500.txt'),
     loadText('data/font-chars.txt'),
-    loadText('prompts/worksheet.txt'),
-    loadText('prompts/sentences.txt'),
-    loadText('prompts/pinyin-meaning.txt'),
-    loadText('prompts/examples.txt'),
-    loadText('prompts/passage-write.txt'),
-    loadText('prompts/passage-copy.txt'),
+    ...Object.values(files).map(file => loadText(`prompts/${file}`)),
   ]);
   common = new Set(lines(commonText));
   fontChars = new Set(lines(fontText));
-  promptText = prompt;
-  sentencePromptText = sentencePrompt;
-  pinyinPromptText = pinyinPromptFile;
-  examplePromptText = examplesPromptFile;
-  passagePrompts.write = passageWrite;
-  passagePrompts.copy = passageCopy;
+  Object.keys(files).forEach((key, i) => { promptFiles[key] = texts[i]; });
+  promptFiles.loaded = true;
 }
 
 function wireUp() {
@@ -1183,8 +1334,25 @@ function wireUp() {
     event.target.value = '';      // so the same file can be opened again
     if (file) openFile(file);
   });
-  $('copy-prompt').addEventListener('click', () => copyPrompt(promptText));
-  $('copy-sentence-prompt').addEventListener('click', () => copyPrompt(sentencePromptText));
+  for (const radio of document.querySelectorAll('input[name="ask-source"]')) {
+    radio.addEventListener('change', () => askChoose(radio.value));
+  }
+  for (const box of ASK_BOXES) {
+    $(`ask-${box}`).addEventListener('change', event => askTick(box, event.target.checked));
+  }
+  $('ask-copy').addEventListener('click', copyAsk);
+  $('passage-level').addEventListener('change', () => {
+    settings.passageLevel = Number($('passage-level').value) || 1;
+    saveSettings(settings);
+  });
+  $('passage-length').addEventListener('change', () => {
+    settings.passageLength = Number($('passage-length').value) || 150;
+    saveSettings(settings);
+  });
+  $('passage-topic').addEventListener('input', () => {
+    settings.passageTopic = $('passage-topic').value;
+    saveSettings(settings);
+  });
   $('select-prompt').addEventListener('click', () => {
     $('prompt-text').focus();
     $('prompt-text').select();
@@ -1199,27 +1367,21 @@ function wireUp() {
   $('add-form').addEventListener('submit', addWord);
   $('save-list').addEventListener('click', saveList);
   $('split-all').addEventListener('click', splitAll);
-  $('copy-pinyin-prompt').addEventListener('click', copyPinyinPrompt);
-  // The same button on both tabs; its message shows on the tab it is on.
-  $('copy-example-prompt').addEventListener('click', () => copyExamplePrompt(listMessage));
-  $('copy-example-prompt-2').addEventListener('click', () => copyExamplePrompt(sentenceMessage));
   $('example-level').addEventListener('change', () => {
     settings.exampleLevel = Number($('example-level').value) || 1;
     saveSettings(settings);
-    renderSheetTab();
+    renderAsk();
   });
   $('example-count').addEventListener('change', () => {
     settings.exampleCount = Math.min(MOST_EXAMPLES, Math.max(1, Number($('example-count').value) || 1));
     saveSettings(settings);
-    renderSheetTab();
+    renderAsk();
   });
-  for (const radio of document.querySelectorAll('input[name="example-lines"]')) {
-    radio.addEventListener('change', () => {
-      settings.exampleLines = radio.value === '2' ? 2 : 1;
-      saveSettings(settings);
-      listChanged();   // the check screen shows which sentences no longer fit
-    });
-  }
+  $('example-lines').addEventListener('change', () => {
+    settings.exampleLines = $('example-lines').value === '2' ? 2 : 1;
+    saveSettings(settings);
+    listChanged();   // the check screen shows which sentences no longer fit
+  });
   $('clear-list').addEventListener('click', () => {
     if (list.entries.length && !window.confirm('Remove all words from the list?')) return;
     list = { name: '', entries: [], notices: [] };
@@ -1297,9 +1459,9 @@ async function start() {
     showMessage(`Some app files did not load (${error.message}). Connect to the internet once and reload.`, 'problem');
   }
   // Tab 3 gets the same settings object (two copies would overwrite each other's keys), the
-  // character lists, the prompts and the handwriting font in use.
+  // character lists and the handwriting font in use. Its prompts are in Ask an AI.
   passageTab = initPassageTab({
-    settings, fontChars, common, prompts: passagePrompts,
+    settings, fontChars, common,
     kaiFont: { active: activeKaiFont, message: kaiFontMessage, prepare: prepareKaiFont },
   });
   if ('serviceWorker' in navigator) {

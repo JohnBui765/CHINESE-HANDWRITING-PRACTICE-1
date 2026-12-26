@@ -2,11 +2,11 @@
 // makes the PDF with the shared worker (pdf-maker.js). The spec is docs/passage-tab.md.
 
 import {
-  readPassage, toPassageText, passagePrompt, passageChecks, passageStats, passageGeometry, hasPinyin, PASSAGE_BOXES,
+  readPassage, toPassageText, passageChecks, passageStats, passageGeometry, hasPinyin, PASSAGE_BOXES,
 } from './passage.js';
 import { safeFileName } from './extract.js';
 import { readFile } from './readers.js';
-import { saveSettings, loadPassage, savePassage, saveFile, copyText } from './store.js';
+import { saveSettings, loadPassage, savePassage, saveFile } from './store.js';
 import { makePdf } from './pdf-maker.js';
 import { KAI_FONT_NAMES } from './kai-font.js';
 
@@ -27,10 +27,10 @@ function el(tag, attributes = {}, ...children) {
   return node;
 }
 
-// options = { settings (the app's one settings object), fontChars, common (Sets), prompts
-// ({ write, copy }), kaiFont ({ active(), message(), prepare() }: the handwriting font in use,
+// options = { settings (the app's one settings object), fontChars, common (Sets), kaiFont
+// ({ active(), message(), prepare() }: the handwriting font in use,
 // from app.js) }. Returns { fontChanged } for app.js to call when the font changes.
-export function initPassageTab({ settings, fontChars, common, prompts, kaiFont }) {
+export function initPassageTab({ settings, fontChars, common, kaiFont }) {
   let passage = null;    // the PassageResult on screen, or null
   let pdfBlob = null;    // the last PDF made
   let making = false;    // true while the PDF is being made
@@ -108,7 +108,7 @@ export function initPassageTab({ settings, fontChars, common, prompts, kaiFont }
     try {
       const read = await readFile(file);
       if (read.picture) {
-        message('This PDF is a picture, there is no text inside. Use \u201cCopy AI prompt: copy a passage\u201d, then paste the AI\u2019s reply here.', 'problem');
+        message('This PDF is a picture, there is no text inside. Use Ask an AI at the top (My pages, Copy the text onto \u7a3f\u7eb8), then paste the AI\u2019s reply here.', 'problem');
         return;
       }
       $('passage-paste').value = read.text;
@@ -116,20 +116,6 @@ export function initPassageTab({ settings, fontChars, common, prompts, kaiFont }
     } catch (error) {
       message(`Could not read ${file.name}: ${error.message}`, 'problem');
     }
-  }
-
-  function copyPrompt(which) {
-    if (!prompts[which]) {
-      message('The prompt is not loaded yet. Try again in a moment.', 'problem');
-      return;
-    }
-    const text = which === 'write'
-      ? passagePrompt(prompts.write, { level: settings.passageLevel, length: settings.passageLength, topic: settings.passageTopic })
-      : prompts.copy;
-    const done = which === 'write'
-      ? `AI prompt copied: a passage at HSK ${settings.passageLevel} of about ${settings.passageLength} boxes. Paste it into ChatGPT, Gemini or Claude, then paste the reply above.`
-      : 'AI prompt copied. Paste it into ChatGPT, Gemini or Claude with your textbook pages, then paste the reply above.';
-    copyText(text, $('passage-prompt-box'), () => message(done, 'ok'));
   }
 
   // ---- the check list ----
@@ -232,9 +218,6 @@ export function initPassageTab({ settings, fontChars, common, prompts, kaiFont }
     $('passage-part-practice').checked = Boolean(settings.passageParts.practice);
     $('passage-part-key').checked = Boolean(settings.passageParts.key) && keyPossible;
     $('passage-part-key').disabled = !keyPossible;
-    $('passage-level').value = String(settings.passageLevel);
-    $('passage-length').value = String(settings.passageLength);
-    if (document.activeElement !== $('passage-topic')) $('passage-topic').value = settings.passageTopic;
   }
 
   // ---- the PDF ----
@@ -299,18 +282,6 @@ export function initPassageTab({ settings, fontChars, common, prompts, kaiFont }
     const file = event.target.files[0];
     event.target.value = '';
     if (file) openFile(file);
-  });
-  $('passage-copy-write').addEventListener('click', () => copyPrompt('write'));
-  $('passage-copy-copy').addEventListener('click', () => copyPrompt('copy'));
-  $('passage-select-prompt').addEventListener('click', () => {
-    $('passage-prompt-text').focus();
-    $('passage-prompt-text').select();
-  });
-  $('passage-level').addEventListener('change', () => setting('passageLevel', Number($('passage-level').value) || 1));
-  $('passage-length').addEventListener('change', () => setting('passageLength', Number($('passage-length').value) || 150));
-  $('passage-topic').addEventListener('input', () => {
-    settings.passageTopic = $('passage-topic').value;
-    saveSettings(settings);
   });
   $('passage-name').addEventListener('input', () => {
     if (!passage) return;

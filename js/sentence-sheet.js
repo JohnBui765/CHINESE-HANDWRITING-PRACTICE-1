@@ -17,7 +17,7 @@
 // The result has the same shape as layout.js, so draw.js draws it.
 
 import { MM, PAGE_HEIGHT, SIZES, addModelRows } from './layout.js';
-import { isSentence, chineseChars, examplesOf, EXAMPLE_MAX_BOXES } from './extract.js';
+import { isSentence, chineseChars, examplesOf, printedExamplesOf, EXAMPLE_MAX_BOXES } from './extract.js';
 import { partIndexes } from './listedit.js';
 import { partOfSpeechAndMeaning } from './parts-of-speech.js';
 
@@ -78,7 +78,7 @@ function phraseRange(text, word) {
 }
 
 // The sentences of the sheet: every different sentence of the list, once, in list order:
-//   - every example sentence ("= " line), with the entry it was written for as its phrase
+//   - every example sentence ("= " line) whose Print tick is on, with the entry it was written for as its phrase
 //     (with its pinyin and meaning; its boxes are underlined in the sentence);
 //   - every sentence of the list (from "Copy AI prompt: sentences"), with its chunks (the
 //     "> " lines under it) as its phrases, in KaiTi only: a sentence has many chunks, and
@@ -122,7 +122,8 @@ export function sentenceItems(entries) {
       const chunks = partIndexes(entries, index).map(i => ({ word: entries[i].word, pinyin: '', meaning: '' }));
       add(entry.word, entry.said || entry.pinyin, entry.meaning, chunks, false);
     }
-    for (const sentence of examplesOf(entry)) {
+    // Only the sentences whose "Print" tick is on (tab 1).
+    for (const sentence of printedExamplesOf(entry)) {
       add(sentence.text, sentence.pinyin, sentence.meaning, [phraseOf(entry)], true);
     }
   });

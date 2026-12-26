@@ -121,9 +121,9 @@ shorten all three ("1 · Words", "2 · Sheet", "3 · Passage 稿纸"), keeping t
   - **Read text** (primary).
   - **Open file…**: `.txt`, `.docx`, text `.pdf`, through `readFile` in `readers.js`. A picture
     gives the existing "This PDF is a picture…" message.
-  - **Copy AI prompt: write a passage**.
-  - **Copy AI prompt: copy a passage**.
-- Settings of the write prompt, on one row:
+- The two prompts are in **Ask an AI** at the top of every tab (December 2026, see CLAUDE.md):
+  **Write a passage** (with Nothing sent) and **Copy the text onto 稿纸** (with My pages). The
+  settings of the write prompt are under its box:
   - Level: HSK 1–6.
   - Length: about 100 / 150 / 200 / 300 boxes.
   - Topic: optional text, e.g. 我的房间 or "my room".
@@ -170,7 +170,7 @@ shorten all three ("1 · Words", "2 · Sheet", "3 · Passage 稿纸"), keeping t
 Two files. Both contain the same TONE MARKS, OUTPUT, CHECK and FORMAT EXAMPLE sections, with the
 line "FORMAT EXAMPLE (made-up, not the answer)" above the example.
 
-**`prompts/passage-write.txt`** (Copy AI prompt: write a passage). The app fills in its
+**`prompts/passage-write.txt`** (Ask an AI: Write a passage). The app fills in its
 placeholders at the tap (`passagePrompt`):
 - `{LEVEL}`: "HSK 1".
 - `{MIN}` and `{MAX}`: 0.9 × and 1.1 × the chosen length, rounded.
@@ -191,7 +191,7 @@ It asks for:
 - An English translation of each sentence.
 - ` ?` at the end of a line it is not sure of.
 
-**`prompts/passage-copy.txt`** (Copy AI prompt: copy a passage). The input is a textbook text
+**`prompts/passage-copy.txt`** (Ask an AI: Copy the text onto 稿纸). The input is a textbook text
 (课文) in attached pages or photos, or a text pasted under the prompt. The AI:
 - copies it exactly, in simplified characters, keeping its paragraphs
 - in a dialogue, writes each turn as its own paragraph, starting with the speaker's name and "："

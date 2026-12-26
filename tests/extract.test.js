@@ -76,6 +76,7 @@ describe('plain text', () => {
       echoedExample: false,
       continueFrom: null,
       nothing: '',
+      changes: [],
     });
   });
 });
@@ -349,7 +350,7 @@ describe('AI reply', () => {
 });
 
 describe('echoed format example', () => {
-  const prompts = ['worksheet.txt', 'sentences.txt'].map(name => path.join(ROOT, 'prompts', name));
+  const prompts = ['worksheet.txt', 'sentences.txt', 'worksheet-sentences.txt'].map(name => path.join(ROOT, 'prompts', name));
 
   test('each whole prompt pasted back is detected, and reads as exactly its example', () => {
     prompts.forEach((promptPath, i) => {
@@ -394,6 +395,65 @@ describe('echoed format example', () => {
         }
       }
     }
+  });
+});
+
+
+// The text of a prompt as pieces (sentences), with rule numbers, list marks and headings taken
+// out and line breaks joined, so a rule that was only renumbered or rewrapped still matches.
+function promptPieces(text) {
+  const joined = text.split('\n').filter(l => !/^[A-Z][A-Z ]+(\(.*\))?:?$/.test(l.trim()))
+    .map(l => l.replace(/^\s*(\d+\.|[a-i]\.)\s+/, '').replace(/^\s*-\s+/, '')).join(' ')
+    .replace(/rule \d+/g, 'rule N').replace(/\s+/g, ' ');
+  return joined;
+}
+function missingPieces(original, combined) {
+  const all = promptPieces(combined);
+  return promptPieces(original).split(/(?<=[.:;!?)])\s+(?=[A-Z0-9"(-])/).map(x => x.trim())
+    .filter(x => x.length > 10 && !all.includes(x));
+}
+
+describe('prompts/worksheet-sentences.txt (both boxes of "Copy from my pages")', () => {
+  const read = name => fs.readFileSync(path.join(ROOT, 'prompts', name), 'utf8');
+
+  test('every rule of worksheet.txt and sentences.txt is in it (only numbers, headings and the shared lines changed)', () => {
+    const both = read('worksheet-sentences.txt');
+    // The only pieces that are not word for word: the lines that now speak of both parts, and
+    // the two format examples (each of their lines is in the combined example).
+    const rewritten = [
+      /^ROLE AND GOAL|^You copy (Chinese vocabulary|every Chinese sentence)/, /^Accuracy is the only goal\.$/,
+      /^Read every page visually/, /^Give every (word line|chunk) the part of speech/, /^A (word|chunk) whose meaning/,
+      /^A label printed on the page/, /^Below every word of two or more characters/, /^Apply TONE CHANGES/,
+      /^3rd \+ 3rd/, /^A "#" line with the lesson/, /^(Word|Sentence) line: page number/,
+      /^Every arrow comes from a rule/, /^"# total" equals/, /^If the attachments contain no readable Chinese/,
+      /^Split each sentence, left to right/, /^If the chunk is said with different tones/,
+      // Written once for both kinds of line: the "unsure" rule, the one tone-change list, the
+      // part-of-speech check.
+      /^Write your best reading and end that (word|sentence) line/, /^Never (leave a word out|skip a sentence)/,
+      /^For three or more 3rd tones/, /^For 不 and 一, judge by the next/, /^A syllable printed without a tone mark/,
+      /^With no printed pinyin/, /^Apart from f, neutral tones/, /^Every (word|chunk) line has a part of speech/,
+      /^If two images show the same page/,
+    ];
+    const exampleLines = new Set(both.slice(both.indexOf('FORMAT EXAMPLE (made-up')).split('\n'));
+    for (const name of ['worksheet.txt', 'sentences.txt']) {
+      const own = read(name);
+      for (const line of own.slice(own.indexOf('FORMAT EXAMPLE (made-up')).split('\n').slice(1)) {
+        if (line && !/^# total/.test(line) && !/^# Bài/.test(line)) assert.ok(exampleLines.has(line), `${name} example: ${line}`);
+      }
+      const missing = missingPieces(own.slice(0, own.indexOf('FORMAT EXAMPLE (made-up')), both).filter(p => !rewritten.some(re => re.test(p)));
+      assert.deepEqual(missing, [], name);
+    }
+  });
+
+  test('its format example reads as one reply with both kinds of line and the right total', () => {
+    const prompt = read('worksheet-sentences.txt');
+    const block = '```\n' + prompt.slice(prompt.indexOf('FORMAT EXAMPLE (made-up')).split('\n').slice(1).join('\n') + '```';
+    const result = readText(block);
+    assert.equal(result.isReply, true);
+    assert.equal(result.echoedExample, true);
+    assert.equal(result.total, result.lines);
+    assert.equal(result.lines, 12);
+    assert.deepEqual(result.entries.filter(e => e.depth === 0).map(e => e.word), PROMPT_EXAMPLES[2]);
   });
 });
 

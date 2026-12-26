@@ -1,0 +1,31 @@
+This file is not a prompt on its own. Ask an AI adds its parts to the list prompt
+(pinyin-meaning.txt, or pinyin-examples.txt with Example sentences ticked) when "Check the
+part of speech and meaning" is ticked with "My list". Each part starts with a line "@@ name".
+The list then shows what each line already has.
+
+@@ section
+WHAT THE LIST HAS (meanings and parts of speech)
+- A line of the list may already show what the learner has, after "|": the pinyin, then the
+  part of speech (not on a "> " line under a word), then the meaning. An empty column is
+  missing: fill it in as the rules above say.
+- Keep a pinyin that is shown. Check a part of speech or a meaning that is shown against the
+  item: keep it when it is right. When it is wrong, write the right one on its line and add a
+  change line for it.
+- Not a change: filling in a missing column, a part of speech in another form (名 for n.), or
+  a meaning you only shortened.
+- Change lines come together at the end of your reply, one line per change, with no "|":
+  ! item part of speech: the list's part of speech → yours because <a few words>
+  ! item meaning: the list's meaning → yours because <a few words>
+- No change, no change line.
+
+@@ output
+- Change lines, all together at the end:  ! item part of speech: the list's → yours because
+  <a few words>
+
+@@ check
+- Every part of speech or meaning of the list that you replaced has one change line, and
+  nothing else has one.
+
+@@ example
+end:
+! 山 meaning: hill → mountain because 山 is a mountain, not a small hill

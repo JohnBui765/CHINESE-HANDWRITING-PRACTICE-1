@@ -228,3 +228,24 @@ legend { font-weight: 600; padding: 0 4px; }
 /* A sentence is long: the preview takes the whole width, the print form under the KaiTi. */
 .word.passage-row { grid-template-columns: 1fr; }
 .word.passage-row .preview { grid-row: auto; flex-direction: column; gap: 2px; }
+
+/* Ask an AI: the one area with every prompt option, at the top of every tab. */
+.ask > summary { font-size: 1.1rem; gap: 8px; flex-wrap: wrap; }
+.ask-summary { color: var(--muted); font-weight: normal; font-size: 0.95rem; }
+.ask fieldset { margin: 10px 0; }
+.ask .choice { align-items: flex-start; padding: 6px 0; }
+.ask .choice input { margin-top: 2px; flex: none; }
+.ask .choice.off { color: var(--muted); }
+.ask-why { display: block; color: var(--muted); font-size: 0.9em; }
+.ask-why:empty { display: none; }
+.ask-settings { margin: 0 0 8px 32px; }
+.ask-settings input[type="text"] { flex: 1 1 14em; width: auto; }
+.ask-settings .hint { flex-basis: 100%; margin: 0; }
+
+/* The AI changed something the page or the list had (the Check box). */
+.change { background: var(--warn-bg); color: var(--warn); border-radius: 8px; padding: 6px 10px; margin: 6px 0; }
+.change .actions { margin-top: 6px; }
+/* Which example sentences go on the sheets. */
+.print-tick { display: inline-flex; gap: 6px; align-items: center; font-weight: normal; margin: 0 8px 0 0; min-height: 32px; }
+.print-tick input { width: 20px; height: 20px; }
+.word .example.not-printed .example-zh { color: var(--muted); text-decoration: line-through; }

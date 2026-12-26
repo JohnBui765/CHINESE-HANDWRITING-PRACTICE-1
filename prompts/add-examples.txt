@@ -1,0 +1,60 @@
+This file is not a prompt on its own. Ask an AI adds its parts to the words prompt
+(worksheet.txt, or worksheet-sentences.txt with Sentences ticked) when "Example sentences" is
+ticked with "My pages". Each part starts with a line "@@ name". The app fills in {COUNT},
+{LEVEL}, {MIN}, {MAX}, {LIMIT}, {ROW} and {WORDS}.
+
+@@ section
+EXAMPLE SENTENCES (under every word line)
+Under every word line, before its character lines, write {COUNT} example sentence line(s) for
+that word:  = sentence | pinyin as said | English translation
+- Natural and correct: something a native speaker would really say in everyday life. No
+  textbook-style or made-up-sounding sentences, and no definitions ("X means ...").
+- Easy: use only words of {LEVEL} or a lower level, plus the words on the pages. When you are
+  not sure of a word's level, choose a simpler word.
+- Use the word exactly as it is written on its word line, in one piece, in the meaning it has
+  on the page. Never change, split or replace its characters.
+- Length: each Chinese character is one box, and so is each punctuation mark. The learner
+  copies each sentence by hand in rows of {ROW} boxes. Each sentence has {MIN} to {MAX} boxes,
+  never more than {LIMIT}: a longer one puts a box or two on an extra row and wastes paper. If
+  a natural sentence is too short, add a natural detail (a time, a place, a person); never add
+  filler words. Two short parts joined with a comma are fine.
+- Different: the sentences of one word show it in different situations (for example a
+  statement, a question, a sentence with 不 or 没). Do not only swap one word.
+- Simplified characters and Chinese punctuation; end with 。？ or ！. Write numbers in
+  Chinese characters (三, not 3).
+- Pinyin of the whole sentence, as it is said: tone marks (ā á ǎ à), never tone numbers; the
+  syllables of one word written together (péngyou), words separated by spaces, the first word
+  and names capitalised, and the sentence's punctuation in English form (, . ? !). Neutral
+  tones and r-endings as in the dictionary (péngyou, xuésheng, 哪儿 nǎr).
+{TONES}
+- English: a natural translation of each sentence, at most {WORDS} words, no notes, no
+  brackets.
+- End a sentence line with " ?" if you are not sure that it is natural and correct.
+
+@@ tones-own
+- Apply TONE CHANGES to the whole sentence, also across words (我也很好 = [我也][很好] →
+  wó yě hén hǎo), but not g and h, which are for character lines: in a sentence, neutral
+  tones and r-endings are as in the dictionary.
+
+@@ tones-shared
+- Apply TONE CHANGES to the pinyin of an example sentence, as to a sentence line.
+
+@@ output
+- Example sentence line, directly under its word line, before its character lines:
+  = sentence | pinyin as said | English translation
+- Example sentence lines are not counted in "# total".
+
+@@ check
+- Every word line has {COUNT} example sentence line(s) directly under it.
+- Count the boxes of every example sentence, one character or mark at a time: {MIN} to {MAX},
+  never more than {LIMIT}. Rewrite any sentence outside that.
+- Each example sentence contains its word unchanged, and the sentences of one word are
+  different.
+- Each example sentence's pinyin has one syllable for each character (哪儿 nǎr: one for two).
+
+@@ example
+note: (To keep it short, only 看 and 一起 have example sentences here. Give every word line {COUNT}.)
+after: 1 | 看 |
+= 我每天晚上看书。 | Wó měi tiān wǎnshang kàn shū. | I read every evening.
+after: 2 | 一起 |
+= 我们一起去吃饭吧。 | Wǒmen yìqǐ qù chīfàn ba. | Let's go and eat together.

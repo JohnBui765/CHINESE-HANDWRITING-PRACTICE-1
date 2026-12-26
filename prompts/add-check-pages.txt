@@ -1,0 +1,45 @@
+This file is not a prompt on its own. Ask an AI adds its parts to the words prompt
+(worksheet.txt, or worksheet-sentences.txt with Sentences ticked) when "Check the part of
+speech and meaning" is ticked with "My pages". Each part starts with a line "@@ name".
+"meaning-rule" and "label-rule" take the place of the rule on meanings and of the last point
+of the part-of-speech rule.
+
+@@ section
+WHAT THE PAGE PRINTS (meanings and parts of speech)
+- When the page prints a meaning (Vietnamese or English) or a part-of-speech label for a word,
+  check it against the word as it is used on the page. Keep it when it is right. When it is
+  wrong, write the right one on the word line and add a change line for it.
+- Not a change: a label in another form that names the same part of speech (名, or a
+  Vietnamese label, for n.), a meaning translated into English, or a meaning you only
+  shortened. If you cannot tell what a label means, give your own part of speech and add no
+  change line.
+- Change lines come together after the last word or sentence line, just before "# total", one
+  line per change, with no "|":
+  ! word part of speech: printed label → your part of speech because <a few words>
+  ! word meaning: printed meaning in English → your meaning because <a few words>
+- No change, no change line. In a long answer, each part puts its own change lines just
+  before its last line.
+
+@@ meaning-rule
+English meaning: the sense used on the page, 1-6 words. If the page prints a meaning
+   (Vietnamese or English), check it (WHAT THE PAGE PRINTS): translate or copy a right one
+   instead of choosing your own, and keep every right meaning given, separated by "; "
+   (想: to miss; to want). Names: Li Ming (name). Places: their English name (越南: Vietnam).
+
+@@ label-rule
+- A label printed on the page (n., 名, or a Vietnamese one) can help, but check it as
+      WHAT THE PAGE PRINTS says: if it does not fit the word as used on the page, give the
+      right one and add a change line.
+
+@@ output
+- Change line, only for a printed meaning or part of speech that you replaced, all together
+  just before the last line:  ! word part of speech: printed → yours because <a few words>
+- Change lines are not counted in "# total".
+
+@@ check
+- Every printed meaning or part of speech that you replaced has one change line, and nothing
+  else has one.
+
+@@ example
+end:
+! 一起 part of speech: n. → adv. because it says how people do something

@@ -64,6 +64,25 @@ async function pasteAndRead(page, text, second = '') {
 const wordsOnScreen = page => page.$$eval('#list .word .kai', nodes => nodes.map(n => n.textContent));
 const flagsOf = (page, index) => page.$$eval(`#list .word:nth-child(${index + 1}) .flags li`, nodes => nodes.map(n => `${n.className}: ${n.textContent}`));
 
+// Ask an AI: chooses what is sent, ticks exactly `boxes` (Words and Fill in first, since Check
+// and Example sentences need them), copies the prompt and returns what was copied.
+async function askPrompt(page, source, boxes, done = 'ok') {
+  await page.evaluate(() => {
+    document.getElementById('ask').open = true;
+    document.getElementById('ask-message').className = 'message';
+  });
+  await page.check(`input[name="ask-source"][value="${source}"]`);
+  for (const box of ['words', 'sentences', 'fill', 'copyText', 'write', 'check', 'examples']) {
+    const input = page.locator(`#ask-${box}`);
+    if (await input.isDisabled()) continue;
+    const want = boxes.includes(box);
+    if ((await input.isChecked()) !== want) await input.setChecked(want);
+  }
+  await page.click('#ask-copy');
+  await page.waitForSelector(`#ask-message.${done}`);
+  return page.evaluate(() => navigator.clipboard.readText());
+}
+
 async function makePdf(page, boxSize, name) {
   await page.click('#tab-sheet');
   await page.check(`input[name="box-size"][value="${boxSize}"]`);
@@ -100,7 +119,7 @@ test('pasting mixed text gives exactly the Chinese words, in order, without repe
 
 test('warnings and errors: AI not sure, pinyin count, total, unusual and missing characters', async () => {
   const { context, page } = await openApp();
-  await page.waitForFunction(() => document.querySelector('#copy-prompt') && true);
+  await page.waitForFunction(() => document.querySelector('#ask-copy') && true);
   await page.waitForTimeout(300);   // data files
   const reply = [
     '```', '# Bài 3',
@@ -163,12 +182,22 @@ test('rows: buttons, Page, and changing the box size lowers big numbers', async 
   await context.close();
 });
 
-test('Copy AI prompt puts prompts/worksheet.txt on the clipboard', async () => {
+test('Ask an AI: Words alone copies prompts/worksheet.txt; the default adds the check and example sentences', async () => {
   const { context, page } = await openApp({ permissions: ['clipboard-read', 'clipboard-write'] });
   await page.waitForTimeout(300);
-  await page.click('#copy-prompt');
-  await page.waitForSelector('#message.ok');
-  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  // The area is open at the start, with My pages and Words, Check and Example sentences ticked.
+  assert.equal(await page.evaluate(() => document.getElementById('ask').open), true);
+  assert.deepEqual(await page.$$eval('#ask input[type="checkbox"]:checked', nodes => nodes.map(n => n.id)),
+    ['ask-words', 'ask-check', 'ask-examples']);
+  assert.equal(await page.isDisabled('#ask-fill'), true);
+  await page.click('#ask-copy');
+  await page.waitForSelector('#ask-message.ok');
+  const first = await page.evaluate(() => navigator.clipboard.readText());
+  assert.ok(first.includes('WHAT THE PAGE PRINTS') && first.includes('EXAMPLE SENTENCES') && !/\{[A-Z]+\}/.test(first));
+  // After Copy the area folds to its top line and the Words tab is shown.
+  assert.equal(await page.evaluate(() => document.getElementById('ask').open), false);
+  assert.match(await page.textContent('#ask-summary'), /Copied: My pages: Words \+ Check \+ 1 example/);
+  const copied = await askPrompt(page, 'pages', ['words']);
   assert.equal(copied, fs.readFileSync(path.join(ROOT, 'prompts', 'worksheet.txt'), 'utf-8'));
   await context.close();
 });
@@ -269,9 +298,7 @@ test('Split keeps the word with its characters under it; the pinyin prompt fills
   assert.match(await page.textContent('#list-message'), /nothing to split/);
 
   // The prompt lists each word whose characters need help, with all its characters.
-  await page.click('#copy-pinyin-prompt');
-  await page.waitForSelector('#list-message.ok');
-  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  const copied = await askPrompt(page, 'list', ['fill']);
   // (国 has its pinyin and meaning, but no part of speech yet.)
   assert.ok(copied.endsWith('THE LIST:\n女朋友\n> 女\n> 朋\n> 友\n姐姐\n> 姐\n> 姐\n国\n中国\n> 中\n> 国\n'), copied.slice(-80));
 
@@ -318,9 +345,7 @@ test('part of speech: read from a reply, shown, chosen in Edit, listed on tab 2,
   await page.check('input[name="sheet-type"][value="grid"]');
   await page.click('#tab-words');
   // The pinyin prompt asks only for 国.
-  await page.click('#copy-pinyin-prompt');
-  await page.waitForSelector('#list-message.ok');
-  assert.ok((await page.evaluate(() => navigator.clipboard.readText())).endsWith('THE LIST:\n国\n'));
+  assert.ok((await askPrompt(page, 'list', ['fill'])).endsWith('THE LIST:\n国\n'));
   // Edit: a character under a word has no lists; a word has two.
   await page.click('#list .word:nth-child(2) button[data-action="edit"]');
   assert.equal(await page.locator('.edit-form select').count(), 0);
@@ -360,10 +385,8 @@ test('part of speech: read from a reply, shown, chosen in Edit, listed on tab 2,
 test('an answer with "> " lines and sentences: parts under their word, repeats in grey, every sheet prints', async () => {
   const { context, page, problems } = await openApp({ permissions: ['clipboard-read', 'clipboard-write'] });
   await page.waitForTimeout(300);
-  // Both new prompts are on buttons.
-  await page.click('#copy-sentence-prompt');
-  await page.waitForSelector('#message.ok');
-  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), fs.readFileSync(path.join(ROOT, 'prompts', 'sentences.txt'), 'utf-8'));
+  // Sentences alone is prompts/sentences.txt, word for word.
+  assert.equal(await askPrompt(page, 'pages', ['sentences']), fs.readFileSync(path.join(ROOT, 'prompts', 'sentences.txt'), 'utf-8'));
 
   const sentence = '你好！我叫李小雨。我是中国人，我买一本书。';
   const answer = [
@@ -524,17 +547,12 @@ test('example sentences: the prompt, filling in, the 30-box limit, Edit, the che
   await page.waitForTimeout(300);
   await pasteAndRead(page, '# Bài 7\n女朋友 | nǚ péngyou | girlfriend\n号 | hào | number\n明天 | míngtiān | tomorrow\n你好！ | Ní hǎo! | Hello!');
 
-  // The level is chosen on tab 2 (under Sentence sheet). The prompt asks, at that level, for the
-  // words without a sentence (not for the sentence), each with how many it needs.
-  await page.click('#tab-sheet');
-  await page.check('input[name="sheet-type"][value="sentences"]');
+  // The level is chosen in Ask an AI, under Example sentences. The prompt asks, at that level,
+  // for the words without a sentence (not for the sentence), each with how many it needs.
+  await page.evaluate(() => { document.getElementById('ask').open = true; });
   await page.selectOption('#example-level', '2');
-  await page.check('input[name="sheet-type"][value="grid"]');
-  await page.click('#tab-words');
-  assert.match(await page.textContent('#example-settings'), /1 sentence\(s\) per phrase at HSK 2, 6–11 boxes long \(to fit 15 mm boxes on 1 line\)/);
-  await page.click('#copy-example-prompt');
-  await page.waitForSelector('#list-message.ok');
-  let copied = await page.evaluate(() => navigator.clipboard.readText());
+  assert.match(await page.textContent('#example-settings'), /6–11 boxes each, to fit the sentence sheet’s 15 mm boxes on 1 line/);
+  let copied = await askPrompt(page, 'list', ['examples']);
   assert.ok(copied.includes('HSK 2') && !/\{[A-Z]+\}/.test(copied), copied.slice(0, 120));
   assert.ok(copied.endsWith('THE LIST:\n女朋友 (1)\n号 (1)\n明天 (1)\n'), copied.slice(-60));
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('chinese-handwriting-practice-1.settings')).exampleLevel), 2);
@@ -557,8 +575,7 @@ test('example sentences: the prompt, filling in, the 30-box limit, Edit, the che
   // 哪儿 said "nǎr" in the middle of the sentence: one syllable for two characters is fine.
   assert.ok(!tomorrow.some(f => f.includes('syllable')), tomorrow.join(' / '));
   // Asked again, the prompt lists only the word still without one.
-  await page.click('#copy-example-prompt');
-  copied = await page.evaluate(() => navigator.clipboard.readText());
+  copied = await askPrompt(page, 'list', ['examples']);
   assert.ok(copied.endsWith('THE LIST:\n号 (1)\n'), copied.slice(-40));
 
   // Edit refuses more than 30 boxes (said inside the form) and takes a shorter sentence.
@@ -610,8 +627,8 @@ test('example sentences: the prompt, filling in, the 30-box limit, Edit, the che
   // A list of only sentences: there is no word to ask about.
   await page.click('#clear-list');
   await pasteAndRead(page, '你好！ | Ní hǎo! | Hello!');
-  await page.click('#copy-example-prompt');
-  assert.match(await page.textContent('#list-message'), /no word to ask about/);
+  await askPrompt(page, 'list', ['examples'], 'ok');
+  assert.match(await page.textContent('#ask-message'), /Nothing to ask about/);
   assert.deepEqual(problems, []);
   await context.close();
 });
@@ -693,23 +710,21 @@ test('sentence sheet: each different sentence once, its phrase above it, long se
     assert.ok(text.includes('- The weather is nice today; my friend and I go to the shop to buy fruit.'), text);
   }
 
-  // The example sentences prompt follows the sentence sheet's settings: 2 lines of 12 mm boxes,
-  // 3 sentences per phrase, asking each word only for the sentences it still needs.
-  await page.check('input[name="example-lines"][value="2"]');
+  // The example sentences prompt follows the sentence sheet's box size and Ask an AI's settings:
+  // 2 lines of 12 mm boxes, 3 sentences per phrase, asking each word only for what it still needs.
+  await page.evaluate(() => { document.getElementById('ask').open = true; });
+  await page.selectOption('#example-lines', '2');
   await page.selectOption('#example-count', '3');
-  await page.click('#copy-example-prompt-2');
-  await page.waitForSelector('#sentence-message.ok');
-  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  const copied = await askPrompt(page, 'list', ['examples']);
   assert.ok(copied.includes('22 to 29 boxes') && copied.includes('never more than 30') && copied.includes('rows of 15 boxes'), copied.slice(0, 400));
   assert.ok(copied.endsWith('THE LIST:\n请问 (2)\n不 (2)\n对不起 (3)\n朋友 (2)\n好 (3)\n'), copied.slice(-80));
-  assert.match(await page.textContent('#sentence-message'), /3 sentence\(s\) per phrase, HSK 1, 22–29 boxes \(for 12 mm boxes on 2 lines\)/);
   await page.click('#tab-words');
 
   // A list without sentences cannot make a sentence sheet.
   await page.click('#clear-list');
   await pasteAndRead(page, '好 | hǎo | good');
   await page.click('#tab-sheet');
-  assert.match(await page.textContent('#sheet-summary'), /There are no sentences in the list yet/);
+  assert.match(await page.textContent('#sheet-summary'), /There are no sentences to print yet/);
   assert.equal(await page.isDisabled('#make-pdf'), true);
   assert.deepEqual(problems, []);
   await context.close();
@@ -721,20 +736,19 @@ test('1–3 example sentences per phrase: the prompt asks for what each word nee
   await page.waitForTimeout(300);
   await pasteAndRead(page, '# Bài 8\n房间 | fángjiān | room\n= 我的房间很大。 | Wǒ de fángjiān hěn dà. | My room is big.\n电视 | diànshì | TV');
 
-  // Tab 2, under Sentence sheet: 10 mm boxes, 1 line, 2 sentences per phrase.
+  // Tab 2, under Sentence sheet: 10 mm boxes; in Ask an AI: 1 line, 2 sentences per phrase.
   await page.click('#tab-sheet');
   await page.check('input[name="sheet-type"][value="sentences"]');
   await page.check('input[name="sentence-box"][value="10"]');
-  await page.check('input[name="example-lines"][value="1"]');
+  await page.evaluate(() => { document.getElementById('ask').open = true; });
+  await page.selectOption('#example-lines', '1');
   await page.selectOption('#example-count', '2');
-  await page.click('#copy-example-prompt-2');
-  await page.waitForSelector('#sentence-message.ok');
-  let copied = await page.evaluate(() => navigator.clipboard.readText());
+  let copied = await askPrompt(page, 'list', ['examples']);
   assert.ok(copied.includes('8 to 17 boxes') && copied.includes('never more than 18') && copied.includes('rows of 18 boxes'), copied.slice(0, 400));
   assert.ok(copied.endsWith('THE LIST:\n房间 (1)\n电视 (2)\n'), copied.slice(-60));
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('chinese-handwriting-practice-1.settings')));
   assert.deepEqual([saved.sentenceBox, saved.exampleLines, saved.exampleCount], [10, 1, 2]);
-  assert.match(await page.textContent('#example-settings'), /2 sentence\(s\) per phrase at HSK 1, 8–17 boxes long \(to fit 10 mm boxes on 1 line\)/);
+  assert.match(await page.textContent('#example-settings'), /8–17 boxes each, to fit the sentence sheet’s 10 mm boxes on 1 line/);
 
   // The reply: 房间's sentence has 20 boxes, 2 of them on a second row of 18: it is left out and named.
   await page.click('#tab-words');
@@ -749,9 +763,7 @@ test('1–3 example sentences per phrase: the prompt asks for what each word nee
   assert.equal(await page.locator('#list .word:nth-child(2) .example').count(), 2);
   assert.match(await page.locator('#list .word:nth-child(2) .example').nth(1).textContent(), /^2\. 我和我爸爸晚上一起看电视。/);
   // Asked again, the prompt asks only for the sentence 房间 still needs.
-  await page.click('#copy-example-prompt');
-  await page.waitForSelector('#list-message.ok');
-  copied = await page.evaluate(() => navigator.clipboard.readText());
+  copied = await askPrompt(page, 'list', ['examples']);
   assert.ok(copied.endsWith('THE LIST:\n房间 (1)\n'), copied.slice(-40));
 
   // Edit has three sentences, each with its pinyin and English; a typed sentence is kept.
@@ -859,21 +871,19 @@ test('tab 3: reads a pasted reply, shows the check list with warnings, makes the
   await context.close();
 });
 
-test('tab 3: both prompt buttons copy the filled prompt', async () => {
+test('tab 3: Ask an AI copies the filled write prompt and the copy prompt, and opens the Passage tab', async () => {
   const { context, page } = await openApp({ permissions: ['clipboard-read', 'clipboard-write'] });
   await page.waitForTimeout(300);
-  await page.click('#tab-passage');
   await page.selectOption('#passage-level', '2');
   await page.selectOption('#passage-length', '200');
   await page.fill('#passage-topic', '我的房间');
-  await page.click('#passage-copy-write');
-  await page.waitForSelector('#passage-message.ok');
   const { passagePrompt } = await import('../../js/passage.js');
   const write = fs.readFileSync(path.join(ROOT, 'prompts', 'passage-write.txt'), 'utf-8');
-  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), passagePrompt(write, { level: 2, length: 200, topic: '我的房间' }));
-  await page.click('#passage-copy-copy');
-  await page.waitForFunction(() => document.querySelector('#passage-message').textContent.includes('textbook'));
-  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), fs.readFileSync(path.join(ROOT, 'prompts', 'passage-copy.txt'), 'utf-8'));
+  assert.equal(await askPrompt(page, 'nothing', ['write']), passagePrompt(write, { level: 2, length: 200, topic: '我的房间' }));
+  assert.equal(await page.isHidden('#panel-passage'), false);
+  // Copy onto 稿纸 unticks the Words tab's boxes.
+  assert.equal(await askPrompt(page, 'pages', ['copyText']), fs.readFileSync(path.join(ROOT, 'prompts', 'passage-copy.txt'), 'utf-8'));
+  assert.equal(await page.isChecked('#ask-words'), false);
   await context.close();
 });
 
@@ -886,6 +896,7 @@ test('tab 3: the settings and the passage survive a reload; only the app\u2019s 
   await page.check('input[name="passage-box"][value="8.5"]');
   await page.check('input[name="passage-colour"][value="bw"]');
   await page.uncheck('#passage-part-key');
+  await page.evaluate(() => { document.getElementById('ask').open = true; });
   await page.selectOption('#passage-level', '3');
   await page.selectOption('#passage-length', '300');
   await page.fill('#passage-topic', 'my room');
@@ -966,5 +977,40 @@ test('tab 3 offline: after one visit the passage files are cached and the PDF is
   assert.equal(fs.readFileSync(file).subarray(0, 5).toString(), '%PDF-');
   const foreign = requests.filter(url => !url.startsWith('http://localhost') && !url.startsWith('blob:') && !url.startsWith('data:'));
   assert.deepEqual(foreign, [], 'nothing is fetched from any other site');
+  await context.close();
+});
+
+test('Ask an AI: the AI\u2019s change lines and the Print tick of example sentences', async () => {
+  const { context, page, problems } = await openApp({ permissions: ['clipboard-read', 'clipboard-write'] });
+  page.on('dialog', dialog => dialog.accept());
+  await page.waitForTimeout(300);
+  // From pages: the AI's value is on the word line; the note says what the page had.
+  await pasteAndRead(page, '```\n# Bài 9\n1 | 女朋友 | nǚ péngyou | n. | girlfriend\n' +
+    '= 我有一个女朋友。 | Wó yǒu yí ge nǚ péngyou. | I have a girlfriend.\n= 她是我的女朋友。 | Tā shì wǒ de nǚ péngyou. | She is my girlfriend.\n' +
+    '! 女朋友 part of speech: v. → n. because it names a person\n# total: 1\n```');
+  assert.match(await page.textContent('#message'), /The AI changed 1 part/);
+  assert.match(await page.textContent('#list .word:nth-child(1) .change'), /page printed: part of speech v\. → n\./);
+  await page.click('#list .word:nth-child(1) .change button[data-action="change-keep"]');
+  assert.equal(await page.locator('#list .word:nth-child(1) .change').count(), 0);
+  // The Print tick: the second sentence is not printed on the sentence sheet.
+  await page.uncheck('#list .word:nth-child(1) input[data-action="print-example"][data-k="1"]');
+  await page.click('#tab-sheet');
+  await page.check('input[name="sheet-type"][value="sentences"]');
+  assert.match(await page.textContent('#sentence-message'), /1 of 2 example sentence/);
+  assert.match(await page.textContent('#sheet-summary'), /1 sentence\(s\)/);
+  // From the list: the change waits for the owner's choice.
+  await page.click('#tab-words');
+  const copied = await askPrompt(page, 'list', ['fill', 'check']);
+  assert.ok(copied.includes('WHAT THE LIST HAS') && copied.endsWith('女朋友 | nǚ péngyou | n. | girlfriend\n'), copied.slice(-80));
+  await pasteAndRead(page, '女朋友 | nǚ péngyou | n. | girlfriend\n! 女朋友 meaning: girlfriend → girlfriend; lover because both are used');
+  assert.match(await page.textContent('#message'), /suggests 1 change/);
+  await page.click('#list .word:nth-child(1) button[data-action="change-use"]');
+  assert.match(await page.textContent('#list .word:nth-child(1) .info'), /girlfriend; lover/);
+  // Save list keeps the unticked sentence with its mark.
+  const download = page.waitForEvent('download');
+  await page.click('#save-list');
+  const text = fs.readFileSync(await (await download).path(), 'utf-8');
+  assert.ok(text.includes('= 她是我的女朋友。 | Tā shì wǒ de nǚ péngyou. | She is my girlfriend. | not printed'), text);
+  assert.deepEqual(problems, []);
   await context.close();
 });

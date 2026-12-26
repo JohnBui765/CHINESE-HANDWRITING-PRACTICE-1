@@ -16,12 +16,17 @@ import {
   chineseChars, groupsOf, isSentence, countSyllables, EXAMPLE_MAX_BOXES, MOST_EXAMPLES, examplesOf, addExample,
   partOfSpeechFlags,
 } from './extract.js';
+import { readPartOfSpeech } from './parts-of-speech.js';
+import { listPrompt } from './ask.js';
 
 // The format example in prompts/pinyin-meaning.txt. If the AI's reply has only these
 // characters, it repeated the example instead of answering.
 export const PINYIN_PROMPT_EXAMPLE = ['山', '水果', '水', '果'];
 // The same for the format example in prompts/examples.txt (the example sentences prompt).
 export const EXAMPLE_PROMPT_EXAMPLE = ['猫', '下雨'];
+// The same for prompts/pinyin-examples.txt (Ask an AI, "My list", with Fill in and Example
+// sentences both ticked): the two examples above in one, with 下雨's characters.
+export const FILL_PROMPT_EXAMPLE = ['山', '水果', '水', '果', '猫', '下雨', '下', '雨'];
 
 const MOST_DEPTH = 2;   // sentence -> chunk -> character
 
@@ -338,6 +343,17 @@ const needsHelp = (entry, takes) => !entry.pinyin || !entry.meaning || Boolean(e
 // as "> " lines, so the AI can give each character the reading it has in that word.
 // Returns the prompt with the list after it, or '' when nothing needs help.
 export function pinyinPrompt(promptText, entries) {
+  const lines = pinyinPromptLines(entries);
+  if (!lines.length) return '';
+  return promptText.trimEnd() + '\n' + lines.join('\n') + '\n';
+}
+
+// The lines that the pinyin prompt lists (each word that needs help, with "> " lines for its
+// parts when they need help), and how many items they hold (the lines without "> ").
+// `need` (optional, from sentencesNeeded) adds "(n)" after a word that also needs n example
+// sentences, and lists such a word on a line of its own when it needs nothing else: the
+// combined prompt of "Fill in my list".
+export function pinyinPromptLines(entries, need = null) {
   const lines = [];
   const listed = new Set();    // words already at the start of a line
   const covered = new Set();   // entries already asked about as a "> " line
@@ -345,10 +361,12 @@ export function pinyinPrompt(promptText, entries) {
   entries.forEach((entry, index) => {
     const parts = partIndexes(entries, index);
     const partsNeedHelp = parts.some(i => needsHelp(entries[i], takes[i]));
-    if (!partsNeedHelp && (covered.has(index) || !needsHelp(entry, takes[index]))) return;
+    const helpHere = partsNeedHelp || (!covered.has(index) && needsHelp(entry, takes[index]));
+    const sentences = need && depthOf(entry) === 0 && need.has(entry.word);
+    if (!helpHere && !sentences) return;
     if (listed.has(entry.word)) return;
     listed.add(entry.word);
-    lines.push(entry.word);
+    lines.push(need && need.has(entry.word) ? `${entry.word} (${need.get(entry.word)})` : entry.word);
     if (partsNeedHelp) {
       for (const i of parts) {
         lines.push(`> ${entries[i].word}`);
@@ -356,8 +374,111 @@ export function pinyinPrompt(promptText, entries) {
       }
     }
   });
-  if (!lines.length) return '';
-  return promptText.trimEnd() + '\n' + lines.join('\n') + '\n';
+  return lines;
+}
+
+// How many items (words, sentences) the pinyin prompt would ask about.
+export function pinyinPromptCount(entries) {
+  return pinyinPromptLines(entries).filter(line => !line.startsWith('> ')).length;
+}
+
+// Ask an AI with "My list": the prompt and the list after it. `ticks` = { fill, examples,
+// check } (the boxes ticked); `texts` = the prompt files (see listPrompt in ask.js).
+//   - Fill in: the words that need pinyin, a part of speech or a meaning (with their "> " parts
+//     when those need help).
+//   - Example sentences: the words that need sentences, with "(n)".
+//   - Check (with Fill in): every line of the list, with what it already has after "|", so the
+//     AI can check the part of speech and the meaning.
+// A box with nothing to ask about adds nothing, so with only one kind of help left the prompt is
+// that one's file, word for word. Returns '' when there is nothing to ask about.
+export function listAskPrompt(texts, entries, ticks, count = 1, values = {}) {
+  const need = ticks.examples ? sentencesNeeded(entries, count) : new Map();
+  const helpLines = ticks.fill ? pinyinPromptLines(entries) : [];
+  const check = Boolean(ticks.fill && ticks.check) && entries.length > 0;
+  const fill = check || helpLines.length > 0;
+  const examples = need.size > 0;
+  const text = listPrompt(texts, { fill, examples, check }, values);
+  if (!text) return '';
+  const lines = check ? checkPromptLines(entries, examples ? need : null)
+    : fill ? pinyinPromptLines(entries, examples ? need : null)
+    : [...need].map(([word, n]) => `${word} (${n})`);
+  return text.trimEnd() + '\n' + lines.join('\n') + '\n';
+}
+
+// The list for the Check box: every printed word and sentence (not the grey repeats), each with
+// its "> " parts, and after "|" what each line already has: pinyin, part of speech (on a word, a
+// sentence or a chunk of a sentence) and meaning. A pinyin cut by Split is left out (the AI
+// gives the right one). `need` adds "(n)" after a word that needs n example sentences.
+export function checkPromptLines(entries, need = null) {
+  const lines = [];
+  const repeats = repeatFlags(entries);
+  const takes = partOfSpeechFlags(entries);
+  const columns = (entry, i) => {
+    const pinyin = entry.splitFrom ? '' : (entry.said ? `${entry.pinyin} → ${entry.said}` : entry.pinyin || '');
+    const parentIsWord = depthOf(entry) > 0 && !takes[i];
+    const values = parentIsWord ? [pinyin, entry.meaning || ''] : [pinyin, entry.partOfSpeech || '', entry.meaning || ''];
+    return values.some(Boolean) ? ' | ' + values.join(' | ') : '';
+  };
+  entries.forEach((entry, index) => {
+    if (depthOf(entry) > 0 || repeats[index]) return;
+    const n = need && need.get(entry.word);
+    lines.push(`${entry.word}${n ? ` (${n})` : ''}${columns(entry, index)}`);
+    for (const i of partIndexes(entries, index)) lines.push(`> ${entries[i].word}${columns(entries[i], i)}`);
+  });
+  return lines;
+}
+
+// The AI's change lines (the Check box: "! 女朋友 part of speech: v. → n. because …") put on the
+// entries they name: each on the first printed entry with that word that can have it (a part
+// of speech only where partOfSpeechFlags allows one). `pending` = true for a list that was
+// filled in (the owner chooses "Use the AI's" or "Keep mine"); false for a new list read from
+// pages (the AI's value is already there, the note only says what the page had).
+// Returns { entries, attached, unknown }: copies of the entries with `changes` lists, how many
+// changes were put on an entry, and the words of the ones that fit none.
+export function attachChanges(entries, changes, pending) {
+  const out = entries.map(entry => entry);
+  const repeats = repeatFlags(entries);
+  const takes = partOfSpeechFlags(entries);
+  const unknown = [];
+  let attached = 0;
+  for (const change of changes || []) {
+    const field = change.field === 'meaning' ? 'meaning' : 'partOfSpeech';
+    const value = field === 'meaning' ? change.to : readPartOfSpeech(change.to);
+    const index = out.findIndex((entry, i) => !repeats[i] && entry.word === change.word && (field === 'meaning' || takes[i]));
+    if (index < 0 || !value) {
+      if (!unknown.includes(change.word)) unknown.push(change.word);
+      continue;
+    }
+    const entry = out[index];
+    // A pending change that the list already has (filled in just now, or the same value) is no
+    // change.
+    if (pending && entry[field] === value) continue;
+    const note = { field, from: change.from, to: change.to, value, reason: change.reason || '', pending: Boolean(pending) };
+    const kept = (entry.changes || []).filter(c => c.field !== field);
+    out[index] = { ...entry, changes: [...kept, note] };
+    attached++;
+  }
+  return { entries: out, attached, unknown };
+}
+
+// The owner's answer to a change on entry `index`: use the AI's value (true) or keep the list's
+// (false). Either way the note goes. Returns a new entries list.
+export function resolveChange(entries, index, field, use) {
+  return entries.map((entry, i) => {
+    if (i !== index) return entry;
+    const change = (entry.changes || []).find(c => c.field === field);
+    if (!change) return entry;
+    const rest = entry.changes.filter(c => c !== change);
+    const next = { ...entry, changes: rest };
+    if (!rest.length) delete next.changes;
+    if (use) next[field] = change.value;
+    return next;
+  });
+}
+
+// How many changes on the list still wait for the owner's choice.
+export function pendingChanges(entries) {
+  return entries.reduce((n, entry) => n + (entry.changes || []).filter(c => c.pending).length, 0);
 }
 
 // How many example sentences each word of the list still needs to have `count`: the words of
@@ -399,6 +520,13 @@ export function isExamplePromptExample(incoming, entries) {
   const inList = new Set(entries.map(entry => entry.word));
   return entries.length > 0 && incoming.length > 0 && incoming.every(entry =>
     EXAMPLE_PROMPT_EXAMPLE.includes(entry.word) && examplesOf(entry).length > 0 && !inList.has(entry.word));
+}
+
+// True when a pasted reply only repeats the format example of prompts/pinyin-examples.txt.
+export function isFillPromptExample(incoming, entries) {
+  const inList = new Set(entries.map(entry => entry.word));
+  return entries.length > 0 && incoming.length > 0 && incoming.every(entry =>
+    FILL_PROMPT_EXAMPLE.includes(entry.word) && (entry.pinyin || examplesOf(entry).length > 0) && !inList.has(entry.word));
 }
 
 // True when a pasted reply only repeats the pinyin prompt's format example: there is a list

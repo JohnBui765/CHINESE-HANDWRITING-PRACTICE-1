@@ -51,6 +51,88 @@ prompts, the module API and the tests. Read it before working on this tab. **Pha
 Phase 2 (§15) only when the owner says go.** The sections below give a summary; the details stay
 in `docs/passage-tab.md`.
 
+## Ask an AI: every prompt option in one area (built December 2026)
+
+The owner's decisions (after a first version with two chips per tab was reverted): one area,
+`<details id="ask">` at the top of every tab (inside `<main>`, under the tab bar), open when
+the app starts, folded to its top line after **Copy prompt** (the line says what was copied and
+where to paste the reply; the tab where the reply goes opens). **Prompts are not merged into
+new choices:** one box per prompt, and ticking more boxes adds those prompts' own rules, with a
+part they share written once. `js/ask.js` decides which boxes go together and joins the files.
+
+- **What you send with the prompt** (radio): **My pages** (worksheet or textbook pages),
+  **My list** (the app adds the words of the list) or **Nothing** (the AI writes a passage).
+  Changing it ticks that source's defaults. Source and ticks go back to the defaults each time
+  the app opens; the settings under the boxes are kept (`settings`).
+- **Boxes, the reply goes to the Words tab:**
+  - **Words** (`prompts/worksheet.txt`) · **Check the part of speech and meaning already
+    there** (new) · **Example sentences** (per word 1/2/3 = `exampleCount`, HSK level =
+    `exampleLevel`, 1 or 2 lines = `exampleLines`; the length also follows the sentence sheet's
+    box size on tab 2) · **Sentences of the text** (`prompts/sentences.txt`) · **Fill in
+    missing** part of speech, pinyin, meaning (`prompts/pinyin-meaning.txt`, My list only).
+  - With My pages, Check and Example sentences need Words (greyed with "Tick Words first").
+    With My list, Check needs Fill in; Example sentences works alone (`prompts/examples.txt`).
+- **Boxes, the reply goes to the Passage tab:** **Copy the text onto 稿纸** (My pages,
+  `prompts/passage-copy.txt`) and **Write a passage** (Nothing, `prompts/passage-write.txt`, with
+  `passageLevel`, `passageLength`, `passageTopic` under it). Ticking a Passage box unticks the
+  Words boxes and the other way round: the Words tab's pinyin is as said (ní hǎo), the Passage
+  tab's is textbook pinyin (nǐ hǎo), so they never share a prompt.
+- **Defaults** (part of speech and examples first): My pages: Words + Check + Example
+  sentences. My list: Fill in + Check + Example sentences. Nothing: Write a passage.
+- A box greyed for another source says why ("Fills in your list: choose My list"). With My list
+  each box says how many words it would ask about ("3 item(s) need it").
+
+**How the prompt is built (no part twice):**
+- One box alone is today's prompt file, word for word (tests check it). Words + Sentences is
+  `prompts/worksheet-sentences.txt` (written once, every rule of both, one tone-change list,
+  one "unsure" rule); Fill in + Example sentences is `prompts/pinyin-examples.txt`.
+- Check and Example sentences are **additions** (`prompts/add-examples.txt`,
+  `prompts/add-check-pages.txt`, `prompts/add-check-list.txt`): parts that start with
+  `@@ name`. `section` goes before the TONE CHANGES section; `output` into OUTPUT (before its
+  "- Last line" point); `check` at the end of CHECK (a prompt without CHECK gets one);
+  `example` lines into the format example (`note:` under the heading, `after: <start of a line>`,
+  `end:` before "# total"); `meaning-rule` and `label-rule` take the place of the worksheet's rule
+  on printed meanings and its last point on printed labels. `{TONES}` in the examples section is
+  `tones-own` (Words alone: "apply TONE CHANGES to the whole sentence … not g and h") or
+  `tones-shared` (with Sentences). A prompt file changed so that a part no longer finds its
+  place gives a clear message instead of a broken prompt.
+- With My list, `listAskPrompt` (listedit.js) adds the list: Fill in lists what needs help (as
+  before); Example sentences adds `(n)`; **Check lists every printed line with what it already
+  has** (`女朋友 | nǚ péngyou | n. | girlfriend`, `> 友 | yǒu → you | friend`; a pinyin cut by
+  Split is left out). A box with nothing to ask about adds nothing, so with one kind of help left
+  the prompt is that one's file.
+- Sizes: the default My pages prompt is about 13 KB; the biggest mix (Words + Sentences + Check
+  + Examples) about 18 KB.
+
+**Change lines (the Check box).** The AI keeps a printed (or listed) part of speech or meaning
+that fits, replaces a wrong one, and reports each replacement, all together before `# total`,
+with no `|` (so an older app skips them): `! 女朋友 part of speech: v. → n. because it names a
+person`, `! 想 meaning: to think → to miss; to want because …`. A label in another form for the
+same part of speech (名 for n.), a translated or shortened meaning, or a label it cannot read is
+not a change. Both readers collect them in `ListResult.changes` (`{ word, field, from, to,
+reason }`); tab 3 skips them. `attachChanges` puts each on the first printed entry with that word
+that can have it (`entry.changes`, kept in localStorage, not in a saved list):
+- From pages (a new list): the AI's value is already on the word line; the orange note says what
+  the page had, with **OK** to hide it.
+- From My list (filled in): the note waits, with **Use the AI's** and **Keep mine**
+  (`resolveChange`); a notice at the top counts the ones waiting. Edit clears the notes.
+
+**The Print tick.** Every example sentence on the check screen has a **Print** tick (on when
+read). Only ticked sentences go on the sentence sheet (`printedExamplesOf`), and the first ticked
+short one is the one under its word on the large-box sheet. An unticked one is shown struck
+through; tab 2 says "2 of 3 example sentence(s) have their Print tick on". A saved list marks an
+unticked sentence with a last column `not printed` (`= 她是我的女朋友。 | … | … | not printed`);
+a list without the mark prints every sentence, as before. Tab 3 shows every line and drops the
+mark.
+
+**Reading a reply:** an example line that an AI puts after a word's character lines still goes
+to the word (in an AI reply only; in a saved list, `= ` under a `> ` line belongs to that part).
+
+Older text in this file that names a button "Copy AI prompt: …" means the matching box in Ask
+an AI: words + characters = Words; sentences = Sentences of the text; pinyin, part of speech &
+meaning = Fill in missing; example sentences = Example sentences; write / copy a passage = Write
+a passage / Copy the text onto 稿纸. Tab 2 no longer has the example settings or a copy button.
+
 ## Tech stack (fixed)
 
 - Plain HTML, CSS and JavaScript ES modules (`<script type="module">`). No framework, no
@@ -226,10 +308,11 @@ answer key's pinyin is textbook-style (no 3rd-tone change; 一 and 不 changed),
 2. **Open file** (a normal file picker): `.txt`, `.docx`, `.pdf` with real text inside.
 3. **Picture-only PDFs and photos are not read by the app.** If a PDF has no Chinese text on any
    page, or the owner picks an image file, say so in plain words: "This PDF is a picture, there is
-   no text inside. Use **Copy AI prompt**, then paste the AI's reply here."
-4. **Copy AI prompt** button: copies `prompts/worksheet.txt` to the clipboard. Load the file when
-   the app starts, so the copy happens directly inside the tap (iPhone requires that). If copying
-   fails, show the prompt in a box with "Select all" so the owner can copy it by hand.
+   no text inside. Use Ask an AI at the top (My pages), then paste the AI's reply here."
+4. **Ask an AI** (see its section above): **Copy prompt** copies the prompt for the ticked boxes.
+   The prompt files are loaded when the app starts, so the copy happens directly inside the tap
+   (iPhone requires that). If copying fails, show the prompt in a box with "Select all" so the
+   owner can copy it by hand.
 5. **Optional second paste box: "Compare with a second AI's reply."**
 
 **Rules for reading text:**
@@ -560,8 +643,8 @@ repeated words were removed; how many repeats are grey.
   next to it ("· 20 boxes: printed on the sentence sheet only"), and tab 2 says how many when
   large boxes are chosen. Only the first sentence is ever printed under the word.
 - **Copy AI prompt: example sentences** (on tab 1 under the list, and on tab 2 under Sentence
-  sheet) uses the sentence sheet's settings, all on tab 2: the box size, the **length of each
-  sentence** (`exampleLines`: 1 line or 2 lines), the **example sentences per phrase**
+  sheet; now the Example sentences box of Ask an AI) uses the sentence sheet's box size (tab 2)
+  and its settings under the box: the **length of each sentence** (`exampleLines`: 1 line or 2 lines), the **example sentences per phrase**
   (`exampleCount`: 1–3, default 1) and the level (`exampleLevel`, HSK 1–6). Tab 1 says what it
   asks for. It copies `prompts/examples.txt` with its numbers filled in (`{LEVEL}` = "HSK n",
   `{MIN}`–`{MAX}` boxes, never more than `{LIMIT}`, rows of `{ROW}` boxes, English of at most
@@ -884,6 +967,8 @@ the reply format, `toPassageText`), read again at start.
 - `index.html`: the page, three tabs. `app.css`: the styles.
 - `js/app.js`: the screen of tabs 1 and 2 (tabs, check screen, buttons), the handwriting font;
   starts tab 3; registers `sw.js`.
+- `js/ask.js`: Ask an AI: which boxes go together, the defaults, and joining the prompt files
+  (additions, no part twice). No browser APIs.
 - `js/passage.js`: tab 3's reader, line rules, pinyin alignment, layout, checks and prompt
   filling. No browser APIs, so Node can test it. `js/passage-tab.js`: tab 3's screen.
 - `js/pdf-maker.js`: the one PDF worker, shared by tabs 2 and 3 (one PDF at a time; KaiTi's
@@ -917,6 +1002,11 @@ the reply format, `toPassageText`), read again at start.
   numbers: `{LEVEL}`, `{MIN}`, `{MAX}`, `{LIMIT}`, `{ROW}`, `{WORDS}`).
   `prompts/passage-write.txt` and `prompts/passage-copy.txt`: tab 3's two prompts (write a
   passage, with `{LEVEL}`, `{MIN}`, `{MAX}`, `{PARAGRAPHS}`, `{TOPIC}`; copy a textbook text).
+  `prompts/worksheet-sentences.txt` (Words + Sentences ticked) and `prompts/pinyin-examples.txt`
+  (Fill in + Example sentences ticked): two prompts written once from the two each. The
+  additions of Ask an AI (not prompts on their own): `prompts/add-examples.txt` (example
+  sentences with My pages, also `{COUNT}`), `prompts/add-check-pages.txt` and
+  `prompts/add-check-list.txt` (the Check box).
 - `data/common3500.txt`: 通用规范汉字表 (2013), level 1, exactly 3,500 characters, one per line.
   `data/common8105.txt`: all three levels, exactly 8,105 (3,500 + 3,000 + 1,605), used to make
   the font subsets.
@@ -983,6 +1073,8 @@ ListResult = {
   echoedExample,  // true when the text only repeats a prompt's format example (or is a prompt)
   continueFrom,   // N of "# continue from page N" when the answer is not finished, else null
   nothing,        // the reason on a "# nothing to copy:" line, else ''
+  changes,        // the AI's change lines ("! word part of speech: a → b because …"), [{ word, field,
+                  // from, to, reason }]
 }
 Entry = {
   word,     // Chinese characters, e.g. "女朋友"; a sentence keeps its punctuation: "你好！"
@@ -1000,7 +1092,10 @@ Entry = {
   splitFrom, // set by Split: the word this character came from (its pinyin came from there)
   again,    // true when the owner pressed "Print again" on a repeat
   examples, // optional: up to 3 example sentences from "= " lines, [{ text (box text, at most
-            // 30 boxes), pinyin (as said), meaning (English), unsure (the line ended with " ?") }]
+            // 30 boxes), pinyin (as said), meaning (English), unsure (the line ended with " ?"),
+            // print (false when the owner unticked Print; missing = printed) }]
+  changes,  // optional, from the Check box: [{ field ('partOfSpeech' | 'meaning'), from, to, value,
+            // reason, pending }] (pending: waits for "Use the AI's" / "Keep mine")
 }
 
 // js/parts-of-speech.js: no browser APIs
@@ -1055,7 +1150,21 @@ askedLength(box, lines), mostBoxes(box, lines) // what the prompt asks for ({ mi
 fitProblem(text, box, lines)       // -> why a sentence does not fit (e.g. "20 boxes need 2 lines of 18"), or ''
 dropUnfitExamples(entries, box, lines) // -> { entries, dropped, count }: sentences that do not fit taken out
 
+// js/ask.js: no browser APIs (Ask an AI)
+ASK_BOXES, ASK_SOURCES            // the 7 boxes; 'pages' | 'list' | 'nothing'
+defaultTicks(source)              // -> { box: true/false }: the ticks when the app opens
+askAvailable(source, ticks)       // -> { box: { enabled, why } }
+tickBox(source, ticks, box, on)   // -> new ticks (Words and Passage boxes never together)
+askTarget(source, ticks)          // -> 'words' | 'passage' | ''
+pagesPrompt(texts, ticks, values) // -> the My pages prompt (a file, or a file + its additions)
+listPrompt(texts, kinds, values)  // -> the My list prompt without the list ({ fill, examples, check })
+readAddition(text), fillPlaceholders(text, values), isPromptPieceError(error)
+printedExamplesOf(entry)          // (extract.js) the example sentences whose Print tick is on
+
 // js/pinyin.js and js/listedit.js: no browser APIs
+listAskPrompt(texts, entries, ticks, count, values) // -> the My list prompt with the list, or ''
+checkPromptLines(entries, need)    // -> the list for the Check box (every line with what it has)
+attachChanges(entries, changes, pending), resolveChange(entries, index, field, use), pendingChanges(entries)
 splitPinyin(pinyin, word)          // -> one syllable per character, or null
 splitEntries(entries, index|null)  // -> { entries, split } (null = Split all); the word stays
 canSplit(entries, index), unsplit(entries, index), deleteEntry(entries, index)
@@ -1224,6 +1333,13 @@ Test each of these and report the results in the assessment:
    and the list on tab 2; printed as `名词 míngcí n.` on every sheet: large-box label, small-box
    grey strip after the word in the print row (no crosses or lines inside it; left out when
    there is no room), practice side B, sentence-sheet label; nothing printed for `-`.
+17. Ask an AI: one area at the top of every tab with every prompt option; the defaults (My
+   pages: Words + Check + Example sentences); one box alone copies its file word for word; any
+   mix keeps every rule of its files with no section or line twice, and its format example reads
+   back as a reply with the right total; the Words and Passage boxes never mix; change lines are
+   read, shown as orange notes (OK, or Use the AI's / Keep mine for a list) and skipped by older
+   readers and tab 3; the Print tick decides which example sentences print and is saved as
+   `not printed`.
 
 ## Out of scope for v1
 

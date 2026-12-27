@@ -192,36 +192,45 @@ and buttons on tab 2 are hidden.
 - File `<word pinyin>_grammar.pdf`; PDF title and footer `Grammar · 在 zài`.
 - Tests: `tests/grammar.test.js`. Not built: copy boxes under the examples.
 
-## Page layout: 1 cm margins and a pinyin strip (built December 2026)
+## Page layout: full page and a pinyin strip (built December 2026)
 
 The owner's decision: a setting **Page layout** on tab 2, under Handwriting font
 (`settings.pageLayout`, `PAGE_LAYOUTS` in `js/layout.js`), for the **grid sheet** and the
 **sentence sheet** only (passage, practice and grammar sheets stay as they are; the group is
-hidden for practice and grammar):
+hidden for practice and grammar). First built with 1 cm margins (08a87cb); the owner then
+asked for the edges of their printer-tested file (about 7 mm) and no wasted space.
 
-- **`full-pinyin` (the default): Full page with pinyin strip.** 1 cm margins, and every row is a
-  tall rectangle: a 5 mm blank strip on top (`STRIP_MM`, to handwrite the pinyin; no dashed
-  lines in it, a thin `#b0b0b0` line under it, `marks` of kind `strip`), then the square
+- **`full-pinyin` (the default): Full page with pinyin strip.** The full page below, and every
+  row is a tall rectangle: a 5 mm blank strip on top (`STRIP_MM`, to handwrite the pinyin; no
+  dashed lines in it, a thin `#b0b0b0` line under it, `marks` of kind `strip`), then the square
   田字格 box, which keeps its size. Characters are centred in the square.
-- **`full`: Full page.** 1 cm margins, square boxes.
-- **`classic`: the sheets as described in the rest of this file** (15 mm side margins). Every
-  layout function takes `pageLayout` as its last argument and defaults to `classic`, so older
-  tests and callers are unchanged; an unknown name is `classic`.
-- `gridGeometry(boxSize, pageLayout)` gives the numbers: small boxes in the 1 cm layouts have
-  19 columns (x 10–200 mm), the grid from 11 to 281 mm and **no header line**: 27 rows ("Page"
-  25), or 18 rows of 15 mm with the strip ("Page" 16). Large boxes keep 12 columns of 15 mm
-  (x 15–195): first label at 14 mm, grid top 17 mm, a grid ends by 277 mm: 17 rows ("Page" 15),
-  or 13 rows of 20 mm with the strip ("Page" 11). Changing the layout keeps "Page" a whole page
-  and lowers rows above the new most, as the box size does.
-- Sentence sheet: the grid keeps 180 mm and 12 / 15 / 18 boxes per row (the example-sentence
-  prompts ask for lengths that fit those rows); first label 14 mm, lowest baseline 281.5 mm;
-  rows are 5 mm taller with the strip. `maxCopies`, `copiesFor`, `sentenceTooLong` take
-  `pageLayout`; `layoutSentences` takes `options.pageLayout`.
-- A 1 cm layout returns `footer: { y, left, right }` (points): draw.js puts the footer there,
-  at 285 mm, lined up with the grid. Without it the footer stays at 291 mm, x 15–195 mm.
+- **`full`: Full page.** 7 mm margins (`FULL_MARGIN`) on every side; content between 7 and
+  285.5 mm from the top; the footer at 288.5 mm (`FULL_FOOTER_Y`), lined up with the grid. As
+  many whole boxes per row as fit in 196 mm, centred (`fullColumns`: 10 mm 19, 12 mm 16, 15 mm
+  13). The last block on each page gets extra empty rows down to the bottom, so no blank band is
+  left. Square boxes.
+- **`classic`: the sheets as described in the rest of this file.** Every layout function takes
+  `pageLayout` as its last argument and defaults to `classic`, so older tests and callers are
+  unchanged; an unknown name is `classic`.
+- `gridGeometry(boxSize, pageLayout)` gives the numbers. Small boxes: 19 columns (x 10–200 mm),
+  no header line, as many rows as fit centred in 7–285.5 mm: 27 rows from 11.25 mm ("Page" 25),
+  or 18 rows of 15 mm with the strip ("Page" 16). Large boxes: 13 columns (x 7.5–202.5), first
+  label at 11 mm, grid 2.5 mm under it, between blocks 3 mm grid → cut line (6.5 with an
+  example line), 5 mm cut line → label: 10.5 mm from grid to grid (classic 16.5). A grid ends by
+  280.5 mm with its example line under it, 285.5 mm without. 17 rows ("Page" 15), or 13 rows of
+  20 mm with the strip ("Page" 11). Changing the layout keeps "Page" a whole page and lowers
+  rows above the new most, as the box size does.
+- Sentence sheet (`layoutSentences` `options.pageLayout`; `sentenceColumns`, `sentenceLines`,
+  `maxCopies`, `copiesFor`, `sentenceTooLong` take `pageLayout`): 13 / 16 / 19 boxes per row
+  in 15 / 12 / 10 mm, centred; phrase baseline 12.5 mm, grid 2.5 mm under it, pinyin and English
+  4 mm under the grid and 4 mm apart, cut line 1.5 mm under them, next phrase 6.5 mm under the
+  cut line; lowest baseline 285 mm; the last block on a page grows to the bottom. The fit checks
+  and the example prompts keep the classic rows (12 / 15 / 18): what fits those fits wider rows.
+- A full layout returns `footer: { y, left, right }` (points): draw.js puts the footer there.
+  Without it the footer stays at 291 mm, x 15–195 mm.
 - Words per page (empty rows 1 / 3 / 6): small classic 8 / 5 / 3, full 9 / 5 / 3, with strip
-  6 / 3 / 2; large classic 4 / 2 / 2, full 4 / 3 / 2, with strip 3 / 2 / 1. Sentences per page
-  (12 boxes, 2 copies) with the strip: 2 / 3 / 3 in 15 / 12 / 10 mm boxes.
+  6 / 3 / 2; large classic 4 / 2 / 2, full 5 / 3 / 2, with strip 4 / 2 / 1. Sentences per page
+  (12 boxes, 2 copies) in 15 / 12 / 10 mm: classic 3 / 4 / 4, full 3 / 4 / 5, with strip 2 / 3 / 3.
 - Tests: `tests/page-layout.test.js`.
 
 ## Tech stack (fixed)

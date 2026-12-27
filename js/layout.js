@@ -41,9 +41,10 @@ export const SIZES = {
 
 // The page layout (the owner's decision, December 2026), chosen under "Page layout" on tab 2:
 //   - "classic": the sheets as they were (15 mm side margins, square boxes);
-//   - "full": 1 cm margins on every side, square boxes (10 mm boxes get a 19th column; the small
-//     sheet's header line is left out, for a 27th row);
-//   - "full-pinyin" (the default): 1 cm margins, and a 5 mm blank strip on top of every box to
+//   - "full": 7 mm margins on every side (the owner tested them on their printer), square boxes:
+//     as many whole boxes as fit between the margins, centred (10 mm boxes: 19, 15 mm boxes: 13);
+//     the small sheet's header line is left out, for a 27th row;
+//   - "full-pinyin" (the default): the same margins, and a 5 mm blank strip on top of every box to
 //     write the pinyin in. The cell becomes a tall rectangle: the strip, then the square 田字格
 //     box, which keeps its size.
 // Only the grid sheet and the sentence sheet use it.
@@ -57,15 +58,29 @@ export function pageLayoutOf(value) {
   return PAGE_LAYOUTS.includes(value) ? value : 'classic';
 }
 
-// The 1 cm layouts: the small grid runs from 11 to 281 mm from the top (no header line), large
-// boxes put their first label at 14 mm and end a grid by 277 mm, and the footer sits at 285 mm.
-const SMALL_FULL_TOP = 11;
-const SMALL_FULL_BOTTOM = 281;
-const LARGE_FULL_FIRST_LABEL = 14;
-const LARGE_FULL_LOWEST_BOTTOM = 277;
-export const FULL_FOOTER_Y = 285;   // mm from the top: the footer's baseline in the 1 cm layouts
+// The full-page layouts: 7 mm margins. Everything sits between 7 and 285.5 mm from the top; the
+// footer's baseline is at 288.5 mm, so its letters end 7.9 mm above the paper's edge. The small
+// grid takes as many whole rows as fit and is centred in that height; large boxes put their
+// first label at 11 mm and end a grid by 280.5 mm (its example line is 4.5 mm lower). The last
+// block on a page gets extra empty rows down to the bottom, so no blank band is left.
+export const FULL_MARGIN = 7;          // mm on every side
+const FULL_CONTENT_BOTTOM = 285.5;     // mm from the top: nothing but the footer below this
+const LARGE_FULL_FIRST_LABEL = 11;
+const LARGE_FULL_LOWEST_BOTTOM = 280.5;   // a grid with its example line under it
+// Tighter gaps between large-box blocks on a full page (classic: 6.5, 7 and 3 mm): the cut line
+// 3 mm under a grid (6.5 when the example line is under it), the next label 5 mm under the cut
+// line, its grid 2.5 mm under the label: 10.5 mm from one grid to the next instead of 16.5.
+const FULL_GRID_TO_CUT = 3;
+const FULL_CUT_TO_LABEL = 5;
+const FULL_LABEL_TO_GRID = 2.5;
+export const FULL_FOOTER_Y = 288.5;    // mm from the top: the footer's baseline in the full layouts
 
-// The footer of a 1 cm layout, lined up with the grid: { y, left, right } in points.
+// How many whole boxes of boxMm fit between the full-page side margins.
+export function fullColumns(boxMm) {
+  return Math.floor((210 - 2 * FULL_MARGIN) / boxMm + 1e-9);
+}
+
+// The footer of a full-page layout, lined up with the grid: { y, left, right } in points.
 export function fullFooter(left, right) {
   return { y: PAGE_HEIGHT - FULL_FOOTER_Y * MM, left, right };
 }
@@ -83,17 +98,28 @@ export function gridGeometry(boxSize, pageLayout = 'classic') {
   const g = {
     boxSize, pageLayout: layout, full, boxMm, stripMm, cellMm,
     box: boxMm * MM, strip: stripMm * MM, cell: cellMm * MM,
-    // 10 mm boxes: 19 columns fill the 190 mm between 1 cm margins; 13 boxes of 15 mm would not.
-    columns: full && boxSize === 'small' ? 19 : size.columns,
+    // Full page: as many whole boxes as fit in the 196 mm between the margins (19 or 13).
+    columns: full ? fullColumns(boxMm) : size.columns,
   };
   if (boxSize === 'small') {
-    g.gridTopMm = full ? SMALL_FULL_TOP : SMALL_GRID_TOP;
-    g.rowsPerPage = full ? Math.floor((SMALL_FULL_BOTTOM - SMALL_FULL_TOP) / cellMm + 1e-9) : SMALL_ROWS_PER_PAGE;
+    if (full) {
+      const height = FULL_CONTENT_BOTTOM - FULL_MARGIN;
+      g.rowsPerPage = Math.floor(height / cellMm + 1e-9);
+      g.gridTopMm = FULL_MARGIN + (height - g.rowsPerPage * cellMm) / 2;   // the rest split above and below
+    } else {
+      g.gridTopMm = SMALL_GRID_TOP;
+      g.rowsPerPage = SMALL_ROWS_PER_PAGE;
+    }
     g.header = !full;
   } else {
     g.firstLabelMm = full ? LARGE_FULL_FIRST_LABEL : LARGE_FIRST_LABEL;
-    g.gridTopMm = g.firstLabelMm + LABEL_TO_GRID;
+    g.labelToGridMm = full ? FULL_LABEL_TO_GRID : LABEL_TO_GRID;
+    g.cutToLabelMm = full ? FULL_CUT_TO_LABEL : CUT_TO_LABEL;
+    g.gridTopMm = g.firstLabelMm + g.labelToGridMm;
     g.lowestBottomMm = full ? LARGE_FULL_LOWEST_BOTTOM : LARGE_LOWEST_BOTTOM;
+    // A block without an example line may go lower on a full page (its grid may end at 285.5).
+    g.bottomFor = withExample => (full && !withExample ? FULL_CONTENT_BOTTOM : g.lowestBottomMm);
+    g.gridToCutFor = withExample => (full && !withExample ? FULL_GRID_TO_CUT : GRID_TO_CUT);
     g.rowsPerPage = Math.floor((g.lowestBottomMm - g.gridTopMm) / cellMm + 1e-6);
   }
   g.maxRows = g.rowsPerPage - 2;   // "Page" = the empty rows left after the KaiTi and print rows
@@ -254,7 +280,7 @@ function addSentenceRows(page, text, x0, rowTop, box, columns, cell = box, strip
   });
 }
 
-// The line under the pinyin strip of every row from rowTop down (a 1 cm layout with a strip).
+// The line under the pinyin strip of every row from rowTop down (Full page with pinyin strip).
 export function addStripLines(page, x0, x1, rowTop, rows, cell, strip) {
   if (!strip) return;
   for (let r = 0; r < rows; r++) {
@@ -272,7 +298,7 @@ function layoutSmall(items, pageLayout) {
   const g = gridGeometry('small', pageLayout);
   const { box, cell, strip, columns } = g;
   const rowsPerPage = g.rowsPerPage;
-  const x0 = (PAGE_WIDTH - columns * box) / 2;   // 15 mm side margins (1 cm with 19 columns)
+  const x0 = (PAGE_WIDTH - columns * box) / 2;   // 15 mm side margins (10 mm with 19 columns)
   const gridTop = fromTop(g.gridTopMm);
   const gridRight = x0 + columns * box;
 
@@ -379,26 +405,45 @@ function layoutLarge(items, pageLayout) {
   const size = SIZES.large;
   const g = gridGeometry('large', pageLayout);
   const { box, cell, strip, cellMm, columns } = g;
-  const x0 = (PAGE_WIDTH - columns * box) / 2;   // 15 mm side margins
+  const x0 = (PAGE_WIDTH - columns * box) / 2;   // 15 mm side margins (7.5 mm with 13 columns)
   const gridRight = x0 + columns * box;
+
+  // First decide where each block goes: { item, page, gridTopMm, rows, withExample }.
+  const placed = [];
+  let page = -1;
+  let last = null;   // the last block on the current page
+  for (const item of items) {
+    const rows = blockRows(item, 'large', pageLayout);
+    const withExample = exampleRows(item, 'large') > 0;
+    let gridTopMm = last === null ? g.gridTopMm
+      : last.gridTopMm + last.rows * cellMm + g.gridToCutFor(last.withExample) + g.cutToLabelMm + g.labelToGridMm;
+    // Small tolerance so that the lowest bottom (278.5 mm) itself is allowed despite rounding.
+    if (last === null || gridTopMm + rows * cellMm > g.bottomFor(withExample) + 1e-6) {
+      page += 1;
+      gridTopMm = g.gridTopMm;
+    }
+    last = { item, page, gridTopMm, rows, withExample };
+    placed.push(last);
+  }
+  // A full page leaves no blank band: the last block on each page gets extra empty rows down to
+  // the bottom.
+  if (g.full) {
+    placed.forEach((block, i) => {
+      if (placed[i + 1] && placed[i + 1].page === block.page) return;
+      const free = g.bottomFor(block.withExample) - (block.gridTopMm + block.rows * cellMm);
+      block.rows += Math.max(0, Math.floor(free / cellMm + 1e-6));
+    });
+  }
 
   const pages = [];
   const blocks = [];
-  let out = null;
-  let lastBottom = null;   // mm from the top of the last grid on the current page
-
-  for (const item of items) {
-    const rows = blockRows(item, 'large', pageLayout);
-    let gridTopMm = lastBottom === null ? g.gridTopMm
-      : lastBottom + GRID_TO_CUT + CUT_TO_LABEL + LABEL_TO_GRID;
-    // Small tolerance so that the lowest bottom (278.5 mm) itself is allowed despite rounding.
-    if (out === null || gridTopMm + rows * cellMm > g.lowestBottomMm + 1e-6) {
-      out = newPage();
-      pages.push(out);
-      lastBottom = null;
-      gridTopMm = g.gridTopMm;
-    } else if (lastBottom !== null) {
-      const cutMm = lastBottom + GRID_TO_CUT;
+  placed.forEach((block, i) => {
+    const { item, gridTopMm, rows, withExample } = block;
+    if (!pages[block.page]) pages[block.page] = newPage();
+    const out = pages[block.page];
+    const before = placed[i - 1];
+    if (before && before.page === block.page) {
+      const cutMm = before.gridTopMm + before.rows * cellMm + g.gridToCutFor(before.withExample);
       out.marks.push({ x1: x0, y1: fromTop(cutMm), x2: gridRight, y2: fromTop(cutMm), kind: 'cut' });
     }
 
@@ -407,7 +452,7 @@ function layoutLarge(items, pageLayout) {
     if (label) {
       out.texts.push({
         text: label, font: 'print', size: LABEL_SIZE, color: '#000000', align: 'left',
-        x: x0, y: fromTop(gridTopMm - LABEL_TO_GRID), maxWidth: columns * box,
+        x: x0, y: fromTop(gridTopMm - g.labelToGridMm), maxWidth: columns * box,
       });
     }
     // Dashed centre cross in every square box (one short line each way, as in the sample).
@@ -430,20 +475,18 @@ function layoutLarge(items, pageLayout) {
     addStripLines(out, x0, gridRight, top, rows, cell, strip);
     addModelRows(out, item.word, x0, top, box, columns, cell, strip);
     // Only a short example sentence is printed under the word (see exampleRows).
-    const withExample = exampleRows(item, 'large') > 0;
     if (withExample) {
       addSentenceRows(out, item.example, x0, top - 2 * modelLines(item.word, 'large', pageLayout) * cell, box, columns, cell, strip);
     }
-    blocks.push({ page: pages.length - 1, gridTopMm, rows });
-    lastBottom = gridTopMm + rows * cellMm;
+    blocks.push({ page: block.page, gridTopMm, rows });
     if (withExample) {
       out.texts.push({
         text: exampleText(item), font: 'print', size: EXAMPLE_SIZE, color: '#000000', align: 'left',
-        x: x0, y: fromTop(lastBottom + GRID_TO_EXAMPLE), maxWidth: columns * box,
+        x: x0, y: fromTop(gridTopMm + rows * cellMm + GRID_TO_EXAMPLE), maxWidth: columns * box,
         underline: exampleUnderline(item),
       });
     }
-  }
+  });
   const result = { boxSize: 'large', style: size, pages, blocks };
   if (g.full) result.footer = fullFooter(x0, gridRight);
   return result;
@@ -458,7 +501,7 @@ function layoutLarge(items, pageLayout) {
 // Returns { boxSize, style, pages, blocks }. Each page lists, in drawing order:
 // crosses (dashed), chars (cell centres), grid (solid), marks (block/cut lines), texts
 // (a text may have `underline`: { start, end } of the characters to underline).
-// pageLayout = "classic" | "full" | "full-pinyin" (see PAGE_LAYOUTS); a 1 cm layout also
+// pageLayout = "classic" | "full" | "full-pinyin" (see PAGE_LAYOUTS); a full-page layout also
 // returns `footer` ({ y, left, right } in points), where draw.js puts the footer.
 export function layoutSheet(items, boxSize = 'small', pageLayout = 'classic') {
   if (!SIZES[boxSize]) throw new Error(`Unknown box size: ${boxSize}`);

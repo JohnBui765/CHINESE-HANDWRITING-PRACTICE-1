@@ -152,9 +152,10 @@ Choose one way to bring in words:
 ### Tab 2 · Sheet (make the sheet)
 
 **Page layout** (for the grid sheet and the sentence sheet):
-- **Full page with pinyin strip** (the default): 1 cm margins, and a blank 5 mm strip on top of
-  every box to write the pinyin in. Fewer rows fit (small boxes: 18 rows of 19 boxes).
-- **Full page**: 1 cm margins, square boxes (small boxes: 27 rows of 19).
+- **Full page with pinyin strip** (the default): 7 mm margins, every page filled to the bottom,
+  and a blank 5 mm strip on top of every box to write the pinyin in. Fewer rows fit (small
+  boxes: 18 rows of 19 boxes; large boxes: 13 per row).
+- **Full page**: the same, with square boxes (small boxes: 27 rows of 19).
 - **Classic**: the sheets as before (small boxes: 26 rows of 18, with the header line).
 
 Print at **Actual size** (100%), not "Fit to page", so the boxes keep their size.

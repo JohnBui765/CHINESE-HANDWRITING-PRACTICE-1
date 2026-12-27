@@ -26,6 +26,7 @@ export const SIZES = {
     grid: { color: '#9a9a9a', width: 0.5 },
     cross: { color: '#c4c4c4', width: 0.35, dash: [1.5, 1.5] },
     block: { color: '#555555', width: 1.1 },
+    strip: { color: '#b0b0b0', width: 0.35 },   // the line under a pinyin strip
   },
   large: {
     box: 15 * MM,
@@ -34,8 +35,70 @@ export const SIZES = {
     grid: { color: '#666666', width: 0.8 },
     cross: { color: '#b0b0b0', width: 0.5, dash: [2, 2] },
     cut: { color: '#000999', width: 0.5, dash: [4, 3] },
+    strip: { color: '#b0b0b0', width: 0.5 },
   },
 };
+
+// The page layout (the owner's decision, December 2026), chosen under "Page layout" on tab 2:
+//   - "classic": the sheets as they were (15 mm side margins, square boxes);
+//   - "full": 1 cm margins on every side, square boxes (10 mm boxes get a 19th column; the small
+//     sheet's header line is left out, for a 27th row);
+//   - "full-pinyin" (the default): 1 cm margins, and a 5 mm blank strip on top of every box to
+//     write the pinyin in. The cell becomes a tall rectangle: the strip, then the square 田字格
+//     box, which keeps its size.
+// Only the grid sheet and the sentence sheet use it.
+export const PAGE_LAYOUTS = ['classic', 'full', 'full-pinyin'];
+export const DEFAULT_PAGE_LAYOUT = 'full-pinyin';
+export const STRIP_MM = 5;
+
+// A page layout name the layout code can use: an unknown one is "classic" (the tests and any
+// caller that does not name one get the sheets as they were).
+export function pageLayoutOf(value) {
+  return PAGE_LAYOUTS.includes(value) ? value : 'classic';
+}
+
+// The 1 cm layouts: the small grid runs from 11 to 281 mm from the top (no header line), large
+// boxes put their first label at 14 mm and end a grid by 277 mm, and the footer sits at 285 mm.
+const SMALL_FULL_TOP = 11;
+const SMALL_FULL_BOTTOM = 281;
+const LARGE_FULL_FIRST_LABEL = 14;
+const LARGE_FULL_LOWEST_BOTTOM = 277;
+export const FULL_FOOTER_Y = 285;   // mm from the top: the footer's baseline in the 1 cm layouts
+
+// The footer of a 1 cm layout, lined up with the grid: { y, left, right } in points.
+export function fullFooter(left, right) {
+  return { y: PAGE_HEIGHT - FULL_FOOTER_Y * MM, left, right };
+}
+
+// Everything the grid sheet needs to know about one box size in one page layout. Sizes in mm
+// end in "Mm"; box, strip and cell are in points. cell = strip + box: the height of one row.
+export function gridGeometry(boxSize, pageLayout = 'classic') {
+  const size = SIZES[boxSize];
+  if (!size) throw new Error(`Unknown box size: ${boxSize}`);
+  const layout = pageLayoutOf(pageLayout);
+  const full = layout !== 'classic';
+  const stripMm = layout === 'full-pinyin' ? STRIP_MM : 0;
+  const boxMm = boxSize === 'small' ? 10 : 15;
+  const cellMm = boxMm + stripMm;
+  const g = {
+    boxSize, pageLayout: layout, full, boxMm, stripMm, cellMm,
+    box: boxMm * MM, strip: stripMm * MM, cell: cellMm * MM,
+    // 10 mm boxes: 19 columns fill the 190 mm between 1 cm margins; 13 boxes of 15 mm would not.
+    columns: full && boxSize === 'small' ? 19 : size.columns,
+  };
+  if (boxSize === 'small') {
+    g.gridTopMm = full ? SMALL_FULL_TOP : SMALL_GRID_TOP;
+    g.rowsPerPage = full ? Math.floor((SMALL_FULL_BOTTOM - SMALL_FULL_TOP) / cellMm + 1e-9) : SMALL_ROWS_PER_PAGE;
+    g.header = !full;
+  } else {
+    g.firstLabelMm = full ? LARGE_FULL_FIRST_LABEL : LARGE_FIRST_LABEL;
+    g.gridTopMm = g.firstLabelMm + LABEL_TO_GRID;
+    g.lowestBottomMm = full ? LARGE_FULL_LOWEST_BOTTOM : LARGE_LOWEST_BOTTOM;
+    g.rowsPerPage = Math.floor((g.lowestBottomMm - g.gridTopMm) / cellMm + 1e-6);
+  }
+  g.maxRows = g.rowsPerPage - 2;   // "Page" = the empty rows left after the KaiTi and print rows
+  return g;
+}
 
 // Small boxes: a full 18 x 26 grid on every page, as in reference/make_grid.py.
 const SMALL_ROWS_PER_PAGE = 26;
@@ -70,21 +133,21 @@ function fromTop(mm) {
 
 // How many lines of model characters a word needs: a KaiTi row and a print row for every
 // `columns` characters. A long sentence carries on to the next line.
-export function modelLines(word, boxSize) {
-  return Math.max(1, Math.ceil([...word].length / SIZES[boxSize].columns));
+export function modelLines(word, boxSize, pageLayout = 'classic') {
+  return Math.max(1, Math.ceil([...word].length / gridGeometry(boxSize, pageLayout).columns));
 }
 
 // True when a word or sentence does not fit on one page, even with no empty rows. `extra` is
 // the number of rows of its example sentence (see exampleRows).
-export function tooLongForPage(word, boxSize, extra = 0) {
-  return 2 * modelLines(word, boxSize) + extra > SIZES[boxSize].maxRows + 2;
+export function tooLongForPage(word, boxSize, extra = 0, pageLayout = 'classic') {
+  return 2 * modelLines(word, boxSize, pageLayout) + extra > gridGeometry(boxSize, pageLayout).rowsPerPage;
 }
 
 // How many empty rows a word gets on this box size. rows is a number or "Page" (the rest of
 // the page); a word with more model lines, or with its example sentence in the boxes (`extra`
 // rows), has fewer rows left on a page.
-export function emptyRows(rows, boxSize, lines = 1, extra = 0) {
-  const max = Math.max(0, SIZES[boxSize].maxRows - 2 * (lines - 1) - extra);
+export function emptyRows(rows, boxSize, lines = 1, extra = 0, pageLayout = 'classic') {
+  const max = Math.max(0, gridGeometry(boxSize, pageLayout).maxRows - 2 * (lines - 1) - extra);
   if (rows === 'Page') return max;
   const n = Math.floor(Number(rows));
   if (!Number.isFinite(n) || n < 0) return 0;
@@ -112,11 +175,11 @@ export function estimateEm(text) {
 // Small boxes: where a word's part of speech goes, in the print row of its last model line,
 // right after the word: { row (in the block), start (first column), end (after the last),
 // text }, or null (no part of speech, or no room even at 6 pt).
-export function smallPartOfSpeech(item) {
+export function smallPartOfSpeech(item, pageLayout = 'classic') {
   const text = partOfSpeechLabel(item.partOfSpeech);
   if (!text) return null;
-  const { box, columns } = SIZES.small;
-  const lines = modelLines(item.word, 'small');
+  const { box, columns } = gridGeometry('small', pageLayout);
+  const lines = modelLines(item.word, 'small', pageLayout);
   const start = [...item.word].length - columns * (lines - 1);
   const free = columns - start;
   const pad = 2 * SMALL_POS_PAD * MM;
@@ -157,10 +220,10 @@ export function exampleRows(item, boxSize) {
 
 // The rows of one block: model lines (KaiTi + print each), the example sentence's row and the
 // empty rows.
-function blockRows(item, boxSize) {
-  const lines = modelLines(item.word, boxSize);
+function blockRows(item, boxSize, pageLayout = 'classic') {
+  const lines = modelLines(item.word, boxSize, pageLayout);
   const extra = exampleRows(item, boxSize);
-  return 2 * lines + extra + emptyRows(item.rows, boxSize, lines, extra);
+  return 2 * lines + extra + emptyRows(item.rows, boxSize, lines, extra, pageLayout);
 }
 
 function newPage() {
@@ -171,42 +234,55 @@ function newPage() {
 // Characters of one word, one per cell: a KaiTi row with the print row under it, and so on for
 // every `columns` characters. [...word] keeps characters outside the BMP whole.
 // (The sentence sheet, js/sentence-sheet.js, uses it too.)
-export function addModelRows(page, word, x0, rowTop, box, columns) {
+// cell is the height of one row and strip the pinyin strip at its top (both in points; with
+// no strip, cell = box): each character is centred in the square box under the strip.
+export function addModelRows(page, word, x0, rowTop, box, columns, cell = box, strip = 0) {
   [...word].forEach((ch, i) => {
     const cx = x0 + (i % columns + 0.5) * box;
-    const top = rowTop - 2 * Math.floor(i / columns) * box;
-    page.chars.push({ ch, font: kaiRowFont(ch), cx, cy: top - box / 2 });
-    page.chars.push({ ch, font: 'print', cx, cy: top - box - box / 2 });
+    const top = rowTop - 2 * Math.floor(i / columns) * cell;
+    page.chars.push({ ch, font: kaiRowFont(ch), cx, cy: top - strip - box / 2 });
+    page.chars.push({ ch, font: 'print', cx, cy: top - cell - strip - box / 2 });
   });
 }
 
 // The example sentence in KaiTi on the row(s) starting at rowTop, one character per cell,
 // punctuation from the print font as in the KaiTi row.
-function addSentenceRows(page, text, x0, rowTop, box, columns) {
+function addSentenceRows(page, text, x0, rowTop, box, columns, cell = box, strip = 0) {
   [...text].forEach((ch, i) => {
     const cx = x0 + (i % columns + 0.5) * box;
-    page.chars.push({ ch, font: kaiRowFont(ch), cx, cy: rowTop - Math.floor(i / columns) * box - box / 2 });
+    page.chars.push({ ch, font: kaiRowFont(ch), cx, cy: rowTop - Math.floor(i / columns) * cell - strip - box / 2 });
   });
+}
+
+// The line under the pinyin strip of every row from rowTop down (a 1 cm layout with a strip).
+export function addStripLines(page, x0, x1, rowTop, rows, cell, strip) {
+  if (!strip) return;
+  for (let r = 0; r < rows; r++) {
+    const y = rowTop - r * cell - strip;
+    page.marks.push({ x1: x0, y1: y, x2: x1, y2: y, kind: 'strip' });
+  }
 }
 
 // ---------------------------------------------------------------------------------------
 // Small boxes (10 mm)
 // ---------------------------------------------------------------------------------------
 
-function layoutSmall(items) {
+function layoutSmall(items, pageLayout) {
   const size = SIZES.small;
-  const box = size.box;
-  const x0 = (PAGE_WIDTH - size.columns * box) / 2;   // 15 mm side margins
-  const gridTop = fromTop(SMALL_GRID_TOP);
-  const gridRight = x0 + size.columns * box;
+  const g = gridGeometry('small', pageLayout);
+  const { box, cell, strip, columns } = g;
+  const rowsPerPage = g.rowsPerPage;
+  const x0 = (PAGE_WIDTH - columns * box) / 2;   // 15 mm side margins (1 cm with 19 columns)
+  const gridTop = fromTop(g.gridTopMm);
+  const gridRight = x0 + columns * box;
 
   // First decide which page and row each block starts on.
   const placed = [];   // { item, page, row, rows }
   let page = 0;
   let row = 0;         // next free row on the current page
   for (const item of items) {
-    const rows = blockRows(item, 'small');
-    if (row + rows > SMALL_ROWS_PER_PAGE) {
+    const rows = blockRows(item, 'small', pageLayout);
+    if (row + rows > rowsPerPage) {
       page += 1;
       row = 0;
     }
@@ -218,7 +294,7 @@ function layoutSmall(items) {
   // The part-of-speech labels of each page: { row (on the page), start, end, text }.
   const labels = Array.from({ length: pageCount }, () => []);
   for (const { item, page: p, row: r } of placed) {
-    const label = smallPartOfSpeech(item);
+    const label = smallPartOfSpeech(item, pageLayout);
     if (label) labels[p].push({ ...label, row: r + label.row });
   }
 
@@ -228,77 +304,83 @@ function layoutSmall(items) {
   for (let p = 0; p < pageCount; p++) {
     const out = newPage();
     const labelOn = r => labels[p].find(label => label.row === r);
-    for (let r = 0; r < SMALL_ROWS_PER_PAGE; r++) {
-      const bottom = gridTop - (r + 1) * box;
+    for (let r = 0; r < rowsPerPage; r++) {
+      const bottom = gridTop - (r + 1) * cell;   // the bottom of the row's square boxes
       const label = labelOn(r);
       // Dashed centre cross: one line across the row, one short line down each cell
-      // (the same as reference/make_grid.py). A label's boxes have none.
+      // (the same as reference/make_grid.py), in the square box only (not in a pinyin strip).
+      // A label's boxes have none.
       if (label) {
         if (label.start > 0) out.crosses.push({ x1: x0, y1: bottom + box / 2, x2: x0 + label.start * box, y2: bottom + box / 2 });
-        if (label.end < size.columns) out.crosses.push({ x1: x0 + label.end * box, y1: bottom + box / 2, x2: gridRight, y2: bottom + box / 2 });
+        if (label.end < columns) out.crosses.push({ x1: x0 + label.end * box, y1: bottom + box / 2, x2: gridRight, y2: bottom + box / 2 });
       } else {
         out.crosses.push({ x1: x0, y1: bottom + box / 2, x2: gridRight, y2: bottom + box / 2 });
       }
-      for (let c = 0; c < size.columns; c++) {
+      for (let c = 0; c < columns; c++) {
         if (label && c >= label.start && c < label.end) continue;
         const x = x0 + c * box + box / 2;
         out.crosses.push({ x1: x, y1: bottom, x2: x, y2: bottom + box });
       }
     }
-    for (let r = 0; r <= SMALL_ROWS_PER_PAGE; r++) {
-      const y = gridTop - r * box;
+    for (let r = 0; r <= rowsPerPage; r++) {
+      const y = gridTop - r * cell;
       out.grid.push({ x1: x0, y1: y, x2: gridRight, y2: y });
     }
     // Vertical lines, from the top of the grid down, with a gap in the rows where they would
     // cross a label.
-    for (let c = 0; c <= size.columns; c++) {
+    for (let c = 0; c <= columns; c++) {
       const x = x0 + c * box;
       let from = 0;   // first row of the current piece of line
-      for (let r = 0; r <= SMALL_ROWS_PER_PAGE; r++) {
-        const label = r < SMALL_ROWS_PER_PAGE ? labelOn(r) : null;
+      for (let r = 0; r <= rowsPerPage; r++) {
+        const label = r < rowsPerPage ? labelOn(r) : null;
         const gap = label && c > label.start && c < label.end;
-        if (r === SMALL_ROWS_PER_PAGE || gap) {
-          if (r > from) out.grid.push({ x1: x, y1: gridTop - from * box, x2: x, y2: gridTop - r * box });
+        if (r === rowsPerPage || gap) {
+          if (r > from) out.grid.push({ x1: x, y1: gridTop - from * cell, x2: x, y2: gridTop - r * cell });
           from = r + 1;
         }
       }
     }
+    addStripLines(out, x0, gridRight, gridTop, rowsPerPage, cell, strip);
     for (const label of labels[p]) {
-      const bottom = gridTop - (label.row + 1) * box;
+      const bottom = gridTop - (label.row + 1) * cell;
       out.texts.push({
         text: label.text, font: 'print', size: SMALL_POS_SIZE, color: SMALL_POS_COLOR, align: 'left',
         x: x0 + label.start * box + SMALL_POS_PAD * MM, y: bottom + box / 2 - 0.36 * SMALL_POS_SIZE,
         maxWidth: (label.end - label.start) * box - 2 * SMALL_POS_PAD * MM,
       });
     }
-    out.texts.push({
-      text: HEADER_TEXT, font: 'print', size: 8.5, color: '#666666', align: 'left',
-      x: x0, y: fromTop(SMALL_HEADER_Y),
-      // The page number is in the footer (draw.js); draw.js shrinks the text if needed.
-      maxWidth: size.columns * box,
-    });
+    if (g.header) {
+      out.texts.push({
+        text: HEADER_TEXT, font: 'print', size: 8.5, color: '#666666', align: 'left',
+        x: x0, y: fromTop(SMALL_HEADER_Y),
+        // The page number is in the footer (draw.js); draw.js shrinks the text if needed.
+        maxWidth: columns * box,
+      });
+    }
     pages.push(out);
   }
 
   for (const { item, page: p, row: r } of placed) {
     const out = pages[p];
-    const top = gridTop - r * box;
-    addModelRows(out, item.word, x0, top, box, size.columns);
+    const top = gridTop - r * cell;
+    addModelRows(out, item.word, x0, top, box, columns, cell, strip);
     out.marks.push({ x1: x0, y1: top, x2: gridRight, y2: top, kind: 'block' });
   }
-  return { boxSize: 'small', style: size, pages, blocks: placed.map(b => ({ page: b.page, row: b.row, rows: b.rows })) };
+  const result = { boxSize: 'small', style: size, pages, blocks: placed.map(b => ({ page: b.page, row: b.row, rows: b.rows })) };
+  if (g.full) result.footer = fullFooter(x0, gridRight);
+  return result;
 }
 
 // ---------------------------------------------------------------------------------------
 // Large boxes (15 mm)
 // ---------------------------------------------------------------------------------------
 
-function layoutLarge(items) {
+function layoutLarge(items, pageLayout) {
   const size = SIZES.large;
-  const box = size.box;
-  const boxMm = 15;
-  const x0 = (PAGE_WIDTH - size.columns * box) / 2;   // 15 mm side margins
-  const gridRight = x0 + size.columns * box;
+  const g = gridGeometry('large', pageLayout);
+  const { box, cell, strip, cellMm, columns } = g;
+  const x0 = (PAGE_WIDTH - columns * box) / 2;   // 15 mm side margins
+  const gridRight = x0 + columns * box;
 
   const pages = [];
   const blocks = [];
@@ -306,15 +388,15 @@ function layoutLarge(items) {
   let lastBottom = null;   // mm from the top of the last grid on the current page
 
   for (const item of items) {
-    const rows = blockRows(item, 'large');
-    let gridTopMm = lastBottom === null ? LARGE_FIRST_LABEL + LABEL_TO_GRID
+    const rows = blockRows(item, 'large', pageLayout);
+    let gridTopMm = lastBottom === null ? g.gridTopMm
       : lastBottom + GRID_TO_CUT + CUT_TO_LABEL + LABEL_TO_GRID;
-    // Small tolerance so that 278.5 itself is allowed despite rounding.
-    if (out === null || gridTopMm + rows * boxMm > LARGE_LOWEST_BOTTOM + 1e-6) {
+    // Small tolerance so that the lowest bottom (278.5 mm) itself is allowed despite rounding.
+    if (out === null || gridTopMm + rows * cellMm > g.lowestBottomMm + 1e-6) {
       out = newPage();
       pages.push(out);
       lastBottom = null;
-      gridTopMm = LARGE_FIRST_LABEL + LABEL_TO_GRID;
+      gridTopMm = g.gridTopMm;
     } else if (lastBottom !== null) {
       const cutMm = lastBottom + GRID_TO_CUT;
       out.marks.push({ x1: x0, y1: fromTop(cutMm), x2: gridRight, y2: fromTop(cutMm), kind: 'cut' });
@@ -325,43 +407,46 @@ function layoutLarge(items) {
     if (label) {
       out.texts.push({
         text: label, font: 'print', size: LABEL_SIZE, color: '#000000', align: 'left',
-        x: x0, y: fromTop(gridTopMm - LABEL_TO_GRID), maxWidth: size.columns * box,
+        x: x0, y: fromTop(gridTopMm - LABEL_TO_GRID), maxWidth: columns * box,
       });
     }
-    // Dashed centre cross in every cell (one short line each way, as in the sample).
+    // Dashed centre cross in every square box (one short line each way, as in the sample).
     for (let r = 0; r < rows; r++) {
-      const bottom = top - (r + 1) * box;
-      for (let c = 0; c < size.columns; c++) {
+      const bottom = top - (r + 1) * cell;
+      for (let c = 0; c < columns; c++) {
         const left = x0 + c * box;
         out.crosses.push({ x1: left, y1: bottom + box / 2, x2: left + box, y2: bottom + box / 2 });
         out.crosses.push({ x1: left + box / 2, y1: bottom, x2: left + box / 2, y2: bottom + box });
       }
     }
     for (let r = 0; r <= rows; r++) {
-      const y = top - r * box;
+      const y = top - r * cell;
       out.grid.push({ x1: x0, y1: y, x2: gridRight, y2: y });
     }
-    for (let c = 0; c <= size.columns; c++) {
+    for (let c = 0; c <= columns; c++) {
       const x = x0 + c * box;
-      out.grid.push({ x1: x, y1: top, x2: x, y2: top - rows * box });
+      out.grid.push({ x1: x, y1: top, x2: x, y2: top - rows * cell });
     }
-    addModelRows(out, item.word, x0, top, box, size.columns);
+    addStripLines(out, x0, gridRight, top, rows, cell, strip);
+    addModelRows(out, item.word, x0, top, box, columns, cell, strip);
     // Only a short example sentence is printed under the word (see exampleRows).
     const withExample = exampleRows(item, 'large') > 0;
     if (withExample) {
-      addSentenceRows(out, item.example, x0, top - 2 * modelLines(item.word, 'large') * box, box, size.columns);
+      addSentenceRows(out, item.example, x0, top - 2 * modelLines(item.word, 'large', pageLayout) * cell, box, columns, cell, strip);
     }
     blocks.push({ page: pages.length - 1, gridTopMm, rows });
-    lastBottom = gridTopMm + rows * boxMm;
+    lastBottom = gridTopMm + rows * cellMm;
     if (withExample) {
       out.texts.push({
         text: exampleText(item), font: 'print', size: EXAMPLE_SIZE, color: '#000000', align: 'left',
-        x: x0, y: fromTop(lastBottom + GRID_TO_EXAMPLE), maxWidth: size.columns * box,
+        x: x0, y: fromTop(lastBottom + GRID_TO_EXAMPLE), maxWidth: columns * box,
         underline: exampleUnderline(item),
       });
     }
   }
-  return { boxSize: 'large', style: size, pages, blocks };
+  const result = { boxSize: 'large', style: size, pages, blocks };
+  if (g.full) result.footer = fullFooter(x0, gridRight);
+  return result;
 }
 
 // items = [{ word, pinyin, partOfSpeech?, meaning, rows, example?, examplePinyin?, exampleMeaning? }],
@@ -373,13 +458,16 @@ function layoutLarge(items) {
 // Returns { boxSize, style, pages, blocks }. Each page lists, in drawing order:
 // crosses (dashed), chars (cell centres), grid (solid), marks (block/cut lines), texts
 // (a text may have `underline`: { start, end } of the characters to underline).
-export function layoutSheet(items, boxSize = 'small') {
+// pageLayout = "classic" | "full" | "full-pinyin" (see PAGE_LAYOUTS); a 1 cm layout also
+// returns `footer` ({ y, left, right } in points), where draw.js puts the footer.
+export function layoutSheet(items, boxSize = 'small', pageLayout = 'classic') {
   if (!SIZES[boxSize]) throw new Error(`Unknown box size: ${boxSize}`);
+  const layout = pageLayoutOf(pageLayout);
   for (const item of items) {
     if ([...item.word].length === 0) throw new Error('A word is empty.');
-    if (tooLongForPage(item.word, boxSize, exampleRows(item, boxSize))) {
+    if (tooLongForPage(item.word, boxSize, exampleRows(item, boxSize), layout)) {
       throw new Error(`"${item.word}" is too long for one page.`);
     }
   }
-  return boxSize === 'small' ? layoutSmall(items) : layoutLarge(items);
+  return boxSize === 'small' ? layoutSmall(items, layout) : layoutLarge(items, layout);
 }

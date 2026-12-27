@@ -16,7 +16,7 @@
 // (layout.js); the grid is always 180 mm wide: 12, 15 or 18 boxes per row.
 // The result has the same shape as layout.js, so draw.js draws it.
 
-import { MM, PAGE_HEIGHT, SIZES, addModelRows } from './layout.js';
+import { MM, PAGE_HEIGHT, SIZES, addModelRows, addStripLines, pageLayoutOf, fullFooter, STRIP_MM } from './layout.js';
 import { isSentence, chineseChars, examplesOf, printedExamplesOf, EXAMPLE_MAX_BOXES } from './extract.js';
 import { partIndexes } from './listedit.js';
 import { partOfSpeechAndMeaning } from './parts-of-speech.js';
@@ -37,6 +37,22 @@ const TEXT_PITCH = 4.5;         // first line -> second line
 const TEXT_TO_CUT = 2;          // last baseline -> cut line (6.5 mm in all with one line)
 const LOWEST_TEXT = 283;        // the lowest baseline on a page (as on the large-box sheet)
 const FIRST_GRID_TOP = FIRST_LABEL + LABEL_TO_GRID;
+// The 1 cm page layouts (layout.js PAGE_LAYOUTS): the first label at 14 mm, the lowest baseline
+// at 281.5 mm (the footer is at 285 mm). The grid keeps its 180 mm and its 12 / 15 / 18 boxes
+// per row, because the example-sentence prompts ask for lengths that fit those rows. With the
+// pinyin strip every row is 5 mm taller: the strip, then the square box.
+const FULL_FIRST_LABEL = 14;
+const FULL_LOWEST_TEXT = 281.5;
+
+// { firstGridTop, lowestText, stripMm } of a page layout (mm).
+function pageOf(pageLayout) {
+  const layout = pageLayoutOf(pageLayout);
+  if (layout === 'classic') return { full: false, firstGridTop: FIRST_GRID_TOP, lowestText: LOWEST_TEXT, stripMm: 0 };
+  return {
+    full: true, firstGridTop: FULL_FIRST_LABEL + LABEL_TO_GRID, lowestText: FULL_LOWEST_TEXT,
+    stripMm: layout === 'full-pinyin' ? STRIP_MM : 0,
+  };
+}
 const PHRASE_SIZE = 18;         // pt, the phrase in KaiTi (it reaches 5.35 mm above its baseline,
                                 // 1.65 mm under the cut line; UKai draws small for its size)
 const LABEL_SIZE = 12;          // pt, its pinyin and meaning
@@ -153,13 +169,14 @@ function gridToCut(text) {
 }
 
 // How far down the grid may go, so that its last line of text stays above 283 mm.
-function lowestBottom(text) {
-  return LOWEST_TEXT - GRID_TO_TEXT - (textLineCount(text) - 1) * TEXT_PITCH;
+function lowestBottom(text, page = pageOf('classic')) {
+  return page.lowestText - GRID_TO_TEXT - (textLineCount(text) - 1) * TEXT_PITCH;
 }
 
 // The most copies of this sentence that fit on one page with its two model rows per line.
-export function maxCopies(text, boxMm) {
-  const rows = Math.floor((lowestBottom(text) - FIRST_GRID_TOP) / boxMm + 1e-6);
+export function maxCopies(text, boxMm, pageLayout = 'classic') {
+  const page = pageOf(pageLayout);
+  const rows = Math.floor((lowestBottom(text, page) - page.firstGridTop) / (boxMm + page.stripMm) + 1e-6);
   return Math.floor(rows / sentenceLines(text, boxMm)) - 2;
 }
 
@@ -171,13 +188,13 @@ export function clampCopies(copies) {
 }
 
 // The copies this sentence gets: the setting, or fewer when they would not fit on one page.
-export function copiesFor(text, boxMm, copies) {
-  return Math.min(clampCopies(copies), maxCopies(text, boxMm));
+export function copiesFor(text, boxMm, copies, pageLayout = 'classic') {
+  return Math.min(clampCopies(copies), maxCopies(text, boxMm, pageLayout));
 }
 
 // True when the sentence does not fit on one page even with one copy.
-export function sentenceTooLong(text, boxMm) {
-  return maxCopies(text, boxMm) < 1;
+export function sentenceTooLong(text, boxMm, pageLayout = 'classic') {
+  return maxCopies(text, boxMm, pageLayout) < 1;
 }
 
 // ---------------------------------------------------------------------------------------
@@ -368,7 +385,9 @@ function greyOtherChars(chars, ranges) {
   }
 }
 
-// items = sentenceItems(entries); options = { box: 15 | 12 | 10, copies: 1–6 }.
+// items = sentenceItems(entries); options = { box: 15 | 12 | 10, copies: 1–6, pageLayout }
+// (pageLayout: "classic", "full" or "full-pinyin", see layout.js; a 1 cm layout also returns
+// `footer`).
 // Returns { boxSize, style, pages, blocks }. Each page lists, in drawing order: crosses
 // (dashed), chars (cell centres; in the KaiTi and print rows of a sentence with its phrase, the
 // other characters have color OTHER_CHARS_GREY), grid (solid), marks (cut lines), texts
@@ -377,6 +396,10 @@ export function layoutSentences(items, options = {}) {
   const boxMm = Number(options.box ?? 15);
   if (!SENTENCE_BOXES.includes(boxMm)) throw new Error(`Unknown box size: ${options.box}`);
   const box = boxMm * MM;
+  const page = pageOf(options.pageLayout);
+  const cellMm = boxMm + page.stripMm;   // one row: the pinyin strip (if any), then the square box
+  const cell = cellMm * MM;
+  const strip = page.stripMm * MM;
   const columns = sentenceColumns(boxMm);
   const x0 = GRID_LEFT * MM;
   const gridRight = x0 + columns * box;
@@ -390,19 +413,19 @@ export function layoutSentences(items, options = {}) {
   for (const item of items) {
     const text = item.text;
     if ([...text].length === 0) throw new Error('A sentence is empty.');
-    const copies = copiesFor(text, boxMm, options.copies);
+    const copies = copiesFor(text, boxMm, options.copies, options.pageLayout);
     if (copies < 1) throw new Error(`"${text}" is too long for one page.`);
     const lines = sentenceLines(text, boxMm);
     const rows = (2 + copies) * lines;
 
-    let gridTopMm = lastBottom === null ? FIRST_GRID_TOP : lastBottom + lastGap + CUT_TO_LABEL + LABEL_TO_GRID;
+    let gridTopMm = lastBottom === null ? page.firstGridTop : lastBottom + lastGap + CUT_TO_LABEL + LABEL_TO_GRID;
     // Blocks never split: a block that does not fit starts a new page. (Small tolerance so
     // that the lowest allowed bottom itself is allowed despite rounding.)
-    if (out === null || gridTopMm + rows * boxMm > lowestBottom(text) + 1e-6) {
+    if (out === null || gridTopMm + rows * cellMm > lowestBottom(text, page) + 1e-6) {
       out = newPage();
       pages.push(out);
       lastBottom = null;
-      gridTopMm = FIRST_GRID_TOP;
+      gridTopMm = page.firstGridTop;
     } else {
       const cutMm = lastBottom + lastGap;
       out.marks.push({ x1: x0, y1: fromTop(cutMm), x2: gridRight, y2: fromTop(cutMm), kind: 'cut' });
@@ -416,9 +439,9 @@ export function layoutSentences(items, options = {}) {
         x: x0, y: fromTop(gridTopMm - LABEL_TO_GRID), maxWidth: columns * box,
       });
     }
-    // Dashed centre cross in every cell, then the grid lines.
+    // Dashed centre cross in every square box (not in a pinyin strip), then the grid lines.
     for (let r = 0; r < rows; r++) {
-      const bottom = top - (r + 1) * box;
+      const bottom = top - (r + 1) * cell;
       for (let c = 0; c < columns; c++) {
         const left = x0 + c * box;
         out.crosses.push({ x1: left, y1: bottom + box / 2, x2: left + box, y2: bottom + box / 2 });
@@ -426,20 +449,21 @@ export function layoutSentences(items, options = {}) {
       }
     }
     for (let r = 0; r <= rows; r++) {
-      const y = top - r * box;
+      const y = top - r * cell;
       out.grid.push({ x1: x0, y1: y, x2: gridRight, y2: y });
     }
     for (let c = 0; c <= columns; c++) {
       const x = x0 + c * box;
-      out.grid.push({ x1: x, y1: top, x2: x, y2: top - rows * box });
+      out.grid.push({ x1: x, y1: top, x2: x, y2: top - rows * cell });
     }
+    addStripLines(out, x0, gridRight, top, rows, cell, strip);
     // The sentence: KaiTi row, print row (and so on for a long one), each mark in its own box.
     const first = out.chars.length;
-    addModelRows(out, text, x0, top, box, columns);
+    addModelRows(out, text, x0, top, box, columns, cell, strip);
     greyOtherChars(out.chars.slice(first), item.underline || []);
 
     blocks.push({ page: pages.length - 1, gridTopMm, rows, copies, lines });
-    lastBottom = gridTopMm + rows * boxMm;
+    lastBottom = gridTopMm + rows * cellMm;
     lastGap = gridToCut(text);
     underText(item).forEach((line, k) => {
       out.texts.push({
@@ -448,5 +472,7 @@ export function layoutSentences(items, options = {}) {
       });
     });
   }
-  return { boxSize: boxMm, style: { box, ...STYLE }, pages, blocks };
+  const result = { boxSize: boxMm, style: strip ? { box, ...STYLE, strip: SIZES.large.strip } : { box, ...STYLE }, pages, blocks };
+  if (page.full) result.footer = fullFooter(x0, gridRight);
+  return result;
 }

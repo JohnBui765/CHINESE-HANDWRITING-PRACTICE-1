@@ -210,6 +210,15 @@
           <button type="button" id="allow-kaiti" hidden>Allow KaiTi</button>
           <p id="kai-font-status" class="hint" role="status" aria-live="polite"></p>
         </fieldset>
+        <fieldset id="page-layout">
+          <legend>Page layout</legend>
+          <label class="choice"><input type="radio" name="page-layout" value="full-pinyin">
+            <span><b>Full page with pinyin strip</b> — 1 cm margins, a blank strip on top of every box to write the pinyin</span></label>
+          <label class="choice"><input type="radio" name="page-layout" value="full">
+            <span><b>Full page</b> — 1 cm margins, square boxes</span></label>
+          <label class="choice"><input type="radio" name="page-layout" value="classic">
+            <span><b>Classic</b> — the sheets as before, 1.5 cm side margins</span></label>
+        </fieldset>
         <fieldset>
           <legend>Sheet type</legend>
           <label class="choice"><input type="radio" name="sheet-type" value="grid">

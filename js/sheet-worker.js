@@ -79,7 +79,7 @@ function checkKaiTi(layout) {
 }
 
 self.onmessage = async event => {
-  const { items, sheetType, boxSize, practice, sentences, passage, passageOptions, grammar, title, kaiBytes } = event.data;
+  const { items, sheetType, boxSize, pageLayout, practice, sentences, passage, passageOptions, grammar, title, kaiBytes } = event.data;
   const kaiFont = event.data.kaiFont === 'kaiti' ? 'kaiti' : 'ukai';
   if (kaiBytes) {
     kaitiBytes = kaiBytes;
@@ -93,7 +93,7 @@ self.onmessage = async event => {
     else if (sheetType === 'sentences') layout = layoutSentences(items, sentences);
     else if (sheetType === 'passage') layout = layoutPassage(passage, passageOptions);
     else if (sheetType === 'grammar') layout = layoutGrammar(grammar, { measure: measureWith(fonts) });
-    else layout = layoutSheet(items, boxSize);
+    else layout = layoutSheet(items, boxSize, pageLayout);
     if (kaiFont === 'kaiti') checkKaiTi(layout);
     self.postMessage({ type: 'progress', text: `Drawing ${layout.pages.length} page(s)…` });
     const pdf = await drawSheet(layout, fonts, title);

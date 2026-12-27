@@ -9,7 +9,7 @@ import {
   PARTS_OF_SPEECH, MOST_PARTS_OF_SPEECH, NO_PART_OF_SPEECH, partOfSpeechLabel, partsOfSpeechOf,
 } from './parts-of-speech.js';
 import { readFile } from './readers.js';
-import { layoutSheet, emptyRows, modelLines, tooLongForPage, exampleUnderline, exampleRows, SIZES } from './layout.js';
+import { layoutSheet, emptyRows, modelLines, tooLongForPage, exampleUnderline, exampleRows, gridGeometry, PAGE_LAYOUTS, DEFAULT_PAGE_LAYOUT } from './layout.js';
 import { layoutPractice, practiceTooLong } from './practice.js';
 import {
   sentenceItems, layoutSentences, sentenceTooLong, clampCopies, ONE_LINE_BOXES, sentenceColumns, askedLength, mostBoxes,
@@ -35,6 +35,7 @@ import {
 // ---------------------------------------------------------------------------------------
 
 const settings = loadSettings();
+if (!PAGE_LAYOUTS.includes(settings.pageLayout)) settings.pageLayout = DEFAULT_PAGE_LAYOUT;
 // The current list. Each entry is an Entry from extract.js plus rows (a number or "Page").
 let list = loadCurrent() || { name: '', entries: [], notices: [] };
 // A list kept by an older version: its example sentences move to the `examples` lists.
@@ -156,7 +157,7 @@ function checkEntry(entry, index) {
   } else if (settings.sheetType === 'sentences') {
     // The sentence sheet prints the list's sentences (words only as the phrase above one).
     if (isSentence(entry.word)) checkSentence(entry.word, warnings, errors);
-  } else if (tooLongForPage(entry.word, settings.boxSize, exampleRows(exampleItem(entry), settings.boxSize))) {
+  } else if (tooLongForPage(entry.word, settings.boxSize, exampleRows(exampleItem(entry), settings.boxSize), settings.pageLayout)) {
     errors.push('Too long for one page: split it with Edit');
   }
   return { warnings, errors };
@@ -178,7 +179,7 @@ function linesText(lines) {
 // least), and its pinyin and English print small when it has more than 30 boxes.
 function checkSentence(text, warnings, errors) {
   const boxes = [...text].length;
-  if (sentenceTooLong(text, settings.sentenceBox)) {
+  if (sentenceTooLong(text, settings.sentenceBox, settings.pageLayout)) {
     errors.push('Too long for one page: split it with Edit');
   } else if (boxes > EXAMPLE_MAX_BOXES) {
     warnings.push(`Long sentence (${boxes} boxes): its pinyin and English print small on the sentence sheet`);
@@ -244,7 +245,7 @@ function errorCount() {
 // ---------------------------------------------------------------------------------------
 
 function rowsControl(entry, index) {
-  const lines = modelLines(entry.word, settings.boxSize);
+  const lines = modelLines(entry.word, settings.boxSize, settings.pageLayout);
   const extra = exampleRows(exampleItem(entry), settings.boxSize);   // the example sentence's row (large boxes)
   const box = el('div', { class: 'rows', role: 'group', 'aria-label': 'Empty rows' }, el('span', {}, 'Rows:'));
   for (const choice of [1, 3, 6, 'Page']) {
@@ -254,9 +255,9 @@ function rowsControl(entry, index) {
     }, String(choice)));
   }
   box.append(el('input', {
-    type: 'number', min: 0, max: emptyRows('Page', settings.boxSize, lines, extra), inputmode: 'numeric',
+    type: 'number', min: 0, max: emptyRows('Page', settings.boxSize, lines, extra, settings.pageLayout), inputmode: 'numeric',
     'aria-label': 'Number of empty rows', 'data-action': 'rows-number', 'data-index': index,
-    value: emptyRows(entry.rows, settings.boxSize, lines, extra),
+    value: emptyRows(entry.rows, settings.boxSize, lines, extra, settings.pageLayout),
   }));
   return box;
 }
@@ -450,6 +451,11 @@ function renderSheetTab() {
   for (const radio of document.querySelectorAll('input[name="box-size"]')) {
     radio.checked = radio.value === settings.boxSize;
   }
+  for (const radio of document.querySelectorAll('input[name="page-layout"]')) {
+    radio.checked = radio.value === settings.pageLayout;
+  }
+  // The page layout is for the grid sheet and the sentence sheet only.
+  $('page-layout').hidden = practice || grammar;
   for (const radio of document.querySelectorAll('input[name="practice-box"]')) {
     radio.checked = Number(radio.value) === settings.practiceBox;
   }
@@ -471,7 +477,7 @@ function renderSheetTab() {
   }
   $('example-note').textContent = exampleNote();
   $('default-rows').value = settings.defaultRows;
-  $('default-rows').max = SIZES[settings.boxSize].maxRows;
+  $('default-rows').max = maxRows();
   $('rounds').value = settings.rounds;
   $('sentence-copies').value = settings.sentenceCopies;
   renderMissing();
@@ -487,7 +493,7 @@ function renderSheetTab() {
     let pages;
     if (practice) pages = layoutPractice(items, practiceOptions(1)).pages.length;
     else if (sentences) pages = layoutSentences(items, sentenceOptions()).pages.length;
-    else pages = layoutSheet(items, settings.boxSize).pages.length;
+    else pages = layoutSheet(items, settings.boxSize, settings.pageLayout).pages.length;
     summary.textContent = `“${list.name || 'Untitled'}”: ${items.length} ${sentences ? 'sentence' : 'word'}(s) on ${pages} page(s).`;
   }
   $('make-pdf').disabled = Boolean(problem);
@@ -629,7 +635,7 @@ function practiceOptions(seed) {
 
 // The sentence sheet's settings, for the worker.
 function sentenceOptions() {
-  return { box: settings.sentenceBox, copies: settings.sentenceCopies };
+  return { box: settings.sentenceBox, copies: settings.sentenceCopies, pageLayout: settings.pageLayout };
 }
 
 // What goes on the sheet: every printed entry (not the repeats), with "nǐ → ní" pinyin. The
@@ -1080,7 +1086,7 @@ function onListChange(event) {
   if (input.dataset.action !== 'rows-number') return;
   const index = Number(input.dataset.index);
   const entry = list.entries[index];
-  const max = emptyRows('Page', settings.boxSize, modelLines(entry.word, settings.boxSize), exampleRows(exampleItem(entry), settings.boxSize));
+  const max = emptyRows('Page', settings.boxSize, modelLines(entry.word, settings.boxSize, settings.pageLayout), exampleRows(exampleItem(entry), settings.boxSize), settings.pageLayout);
   let n = Math.floor(Number(input.value));
   if (!Number.isFinite(n) || n < 0) n = 0;
   list.entries[index].rows = n >= max ? 'Page' : n;
@@ -1291,6 +1297,7 @@ async function makePdf() {
       items: sheetItems(),
       sheetType: settings.sheetType,
       boxSize: settings.boxSize,
+      pageLayout: settings.pageLayout,
       // A new random order of the mixed rounds every time the PDF is made.
       practice: practiceOptions(Math.floor(Math.random() * 2 ** 32)),
       sentences: sentenceOptions(),
@@ -1359,10 +1366,27 @@ function showTab(name) {
   window.scrollTo(0, 0);
 }
 
+// The most empty rows a word can have with the box size and page layout chosen now.
+function maxRows() {
+  return gridGeometry(settings.boxSize, settings.pageLayout).maxRows;
+}
+
 function setBoxSize(size) {
   settings.boxSize = size;
-  // "Page" stays a whole page; numbers above the new maximum become the maximum.
-  const max = SIZES[size].maxRows;
+  fitRows();
+}
+
+// "Page layout" on tab 2: classic, 1 cm margins, or 1 cm margins with a pinyin strip
+// (layout.js PAGE_LAYOUTS). Used by the grid sheet and the sentence sheet.
+function setPageLayout(value) {
+  settings.pageLayout = PAGE_LAYOUTS.includes(value) ? value : DEFAULT_PAGE_LAYOUT;
+  fitRows();
+}
+
+// After a change of box size or page layout: "Page" stays a whole page; numbers above the new
+// maximum become the maximum.
+function fitRows() {
+  const max = maxRows();
   for (const entry of list.entries) {
     if (entry.rows !== 'Page' && entry.rows > max) entry.rows = max;
   }
@@ -1372,7 +1396,7 @@ function setBoxSize(size) {
 }
 
 function setDefaultRows() {
-  const max = SIZES[settings.boxSize].maxRows;
+  const max = maxRows();
   let n = Math.floor(Number($('default-rows').value));
   if (!Number.isFinite(n) || n < 0) n = 0;
   settings.defaultRows = Math.min(n, max);
@@ -1492,6 +1516,9 @@ function wireUp() {
   });
   for (const radio of document.querySelectorAll('input[name="box-size"]')) {
     radio.addEventListener('change', () => setBoxSize(radio.value));
+  }
+  for (const radio of document.querySelectorAll('input[name="page-layout"]')) {
+    radio.addEventListener('change', () => setPageLayout(radio.value));
   }
   for (const radio of document.querySelectorAll('input[name="sheet-type"]')) {
     radio.addEventListener('change', () => {

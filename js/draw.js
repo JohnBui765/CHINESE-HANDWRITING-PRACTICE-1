@@ -62,7 +62,8 @@ function drawRuns(page, t, fonts) {
   }
 }
 
-// The footer: small grey print-font text below every layout's lowest line (284 mm at most).
+// The footer: small grey print-font text below every layout's lowest line (284 mm at most;
+// 282 mm in the 1 cm page layouts, whose footer is at 285 mm: see layout.footer).
 export const FOOTER = { y: (297 - 291) * 72 / 25.4, left: 15 * 72 / 25.4, right: 195 * 72 / 25.4, size: 8, color: '#666666' };
 
 // The lesson name for the footer; none for a list that has no name.
@@ -75,17 +76,20 @@ export function footerPageText(n, total) {
   return `Page ${n} of ${total}`;
 }
 
-function drawFooter(page, font, name, n, total) {
+// place = { y, left, right } in points: a layout's own footer place (the 1 cm page layouts put
+// it at 285 mm, lined up with the grid); without one, FOOTER's.
+function drawFooter(page, font, name, n, total, place = {}) {
+  const at = { ...FOOTER, ...place };
   const color = colour(FOOTER.color);
   const pageText = footerPageText(n, total);
   const pageWidth = font.widthOfTextAtSize(pageText, FOOTER.size);
-  page.drawText(pageText, { x: FOOTER.right - pageWidth, y: FOOTER.y, size: FOOTER.size, font, color });
+  page.drawText(pageText, { x: at.right - pageWidth, y: at.y, size: FOOTER.size, font, color });
   if (!name) return;
   // A long name shrinks to fit the space left of the page number.
-  const space = FOOTER.right - pageWidth - FOOTER.left - 8 * 72 / 25.4;
+  const space = at.right - pageWidth - at.left - 8 * 72 / 25.4;
   const natural = font.widthOfTextAtSize(name, FOOTER.size);
   const size = natural > space ? FOOTER.size * space / natural : FOOTER.size;
-  page.drawText(name, { x: FOOTER.left, y: FOOTER.y, size, font, color });
+  page.drawText(name, { x: at.left, y: at.y, size, font, color });
 }
 
 // fontBytes = { kai, print } (ArrayBuffer or Uint8Array of the .ttf files).
@@ -171,7 +175,7 @@ export async function drawSheet(layout, fontBytes, title = 'Hanzi Grid', options
 
     // 6. the footer of every page, whatever the sheet: the lesson name at the bottom left and
     //    "Page n of N" at the bottom right
-    if (options.footer !== false) drawFooter(page, fonts.print, footerName(title), index + 1, pageCount);
+    if (options.footer !== false) drawFooter(page, fonts.print, footerName(title), index + 1, pageCount, layout.footer);
   }
   return await pdf.save();
 }

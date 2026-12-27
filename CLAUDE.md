@@ -192,6 +192,38 @@ and buttons on tab 2 are hidden.
 - File `<word pinyin>_grammar.pdf`; PDF title and footer `Grammar · 在 zài`.
 - Tests: `tests/grammar.test.js`. Not built: copy boxes under the examples.
 
+## Page layout: 1 cm margins and a pinyin strip (built December 2026)
+
+The owner's decision: a setting **Page layout** on tab 2, under Handwriting font
+(`settings.pageLayout`, `PAGE_LAYOUTS` in `js/layout.js`), for the **grid sheet** and the
+**sentence sheet** only (passage, practice and grammar sheets stay as they are; the group is
+hidden for practice and grammar):
+
+- **`full-pinyin` (the default): Full page with pinyin strip.** 1 cm margins, and every row is a
+  tall rectangle: a 5 mm blank strip on top (`STRIP_MM`, to handwrite the pinyin; no dashed
+  lines in it, a thin `#b0b0b0` line under it, `marks` of kind `strip`), then the square
+  田字格 box, which keeps its size. Characters are centred in the square.
+- **`full`: Full page.** 1 cm margins, square boxes.
+- **`classic`: the sheets as described in the rest of this file** (15 mm side margins). Every
+  layout function takes `pageLayout` as its last argument and defaults to `classic`, so older
+  tests and callers are unchanged; an unknown name is `classic`.
+- `gridGeometry(boxSize, pageLayout)` gives the numbers: small boxes in the 1 cm layouts have
+  19 columns (x 10–200 mm), the grid from 11 to 281 mm and **no header line**: 27 rows ("Page"
+  25), or 18 rows of 15 mm with the strip ("Page" 16). Large boxes keep 12 columns of 15 mm
+  (x 15–195): first label at 14 mm, grid top 17 mm, a grid ends by 277 mm: 17 rows ("Page" 15),
+  or 13 rows of 20 mm with the strip ("Page" 11). Changing the layout keeps "Page" a whole page
+  and lowers rows above the new most, as the box size does.
+- Sentence sheet: the grid keeps 180 mm and 12 / 15 / 18 boxes per row (the example-sentence
+  prompts ask for lengths that fit those rows); first label 14 mm, lowest baseline 281.5 mm;
+  rows are 5 mm taller with the strip. `maxCopies`, `copiesFor`, `sentenceTooLong` take
+  `pageLayout`; `layoutSentences` takes `options.pageLayout`.
+- A 1 cm layout returns `footer: { y, left, right }` (points): draw.js puts the footer there,
+  at 285 mm, lined up with the grid. Without it the footer stays at 291 mm, x 15–195 mm.
+- Words per page (empty rows 1 / 3 / 6): small classic 8 / 5 / 3, full 9 / 5 / 3, with strip
+  6 / 3 / 2; large classic 4 / 2 / 2, full 4 / 3 / 2, with strip 3 / 2 / 1. Sentences per page
+  (12 boxes, 2 copies) with the strip: 2 / 3 / 3 in 15 / 12 / 10 mm boxes.
+- Tests: `tests/page-layout.test.js`.
+
 ## Tech stack (fixed)
 
 - Plain HTML, CSS and JavaScript ES modules (`<script type="module">`). No framework, no
@@ -1014,7 +1046,7 @@ Qǐngwèn, nín shì Zhōngguó rén ma?   - Excuse me, are you Chinese?
 ## Settings
 
 localStorage `chinese-handwriting-practice-1.settings`: default empty rows (3), box size (small),
-sheet type (grid), practice box size (14), rounds (3), example sentence level (`exampleLevel`, 1
+sheet type (grid), page layout (`pageLayout`: `full-pinyin`, `full` or `classic`), practice box size (14), rounds (3), example sentence level (`exampleLevel`, 1
 = HSK 1), sentence sheet box size (`sentenceBox`, 15) and copies (`sentenceCopies`, 2), example
 sentences per phrase (`exampleCount`, 1) and their length (`exampleLengthMode`: `each`, with
 `exampleLengths` short, medium, long; or `same`, with `exampleLines`, 1 line), the ticks of

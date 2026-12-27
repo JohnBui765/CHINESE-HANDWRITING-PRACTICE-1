@@ -20,14 +20,15 @@
 //   fill      Fill in missing part of speech, pinyin, meaning       prompts/pinyin-meaning.txt
 //   copyText  Copy the text onto 稿纸                                prompts/passage-copy.txt
 //   write     Write a passage                                       prompts/passage-write.txt
-export const ASK_BOXES = ['words', 'check', 'examples', 'sentences', 'fill', 'copyText', 'write'];
+//   grammar   Sum up a grammar chat (the Grammar sheet, tab 2)      prompts/grammar.txt
+export const ASK_BOXES = ['words', 'check', 'examples', 'sentences', 'fill', 'copyText', 'write', 'grammar'];
 export const ASK_SOURCES = ['pages', 'list', 'nothing'];
 
 // The boxes that each source can use.
 const SOURCE_BOXES = {
   pages: ['words', 'check', 'examples', 'sentences', 'copyText'],
   list: ['fill', 'check', 'examples'],
-  nothing: ['write'],
+  nothing: ['write', 'grammar'],
 };
 
 // The boxes that are ticked when the app opens, and when the source changes: part of speech
@@ -48,6 +49,7 @@ export function askAvailable(source, ticks) {
     if (!SOURCE_BOXES[source].includes(box)) {
       why = box === 'fill' ? 'Fills in your list: choose My list'
         : box === 'write' ? 'Needs nothing sent: choose Nothing'
+        : box === 'grammar' ? 'Sums up your chat: choose Nothing'
         : box === 'copyText' || box === 'words' || box === 'sentences' ? 'Reads your pages: choose My pages'
         : 'Choose My pages or My list';
     } else if (source === 'pages' && (box === 'check' || box === 'examples') && !ticks.words) {
@@ -68,6 +70,9 @@ export function tickBox(source, ticks, box, on) {
     for (const other of ['words', 'check', 'examples', 'sentences']) next[other] = false;
   }
   if (on && ['words', 'check', 'examples', 'sentences'].includes(box)) next.copyText = false;
+  // A passage and a grammar summary are different replies: one at a time.
+  if (on && box === 'grammar') next.write = false;
+  if (on && box === 'write') next.grammar = false;
   if (source === 'pages' && !next.words) {
     next.check = false;
     next.examples = false;
@@ -78,9 +83,10 @@ export function tickBox(source, ticks, box, on) {
   return next;
 }
 
-// Where the reply goes: 'words' (tab 1), 'passage' (tab 3), or '' when nothing is ticked.
+// Where the reply goes: 'words' (tab 1), 'passage' (tab 3), 'grammar' (tab 2, Grammar sheet),
+// or '' when nothing is ticked.
 export function askTarget(source, ticks) {
-  if (source === 'nothing') return ticks.write ? 'passage' : '';
+  if (source === 'nothing') return ticks.write ? 'passage' : ticks.grammar ? 'grammar' : '';
   if (source === 'pages' && ticks.copyText) return 'passage';
   if (source === 'pages') return ticks.words || ticks.sentences ? 'words' : '';
   return ticks.fill || ticks.examples ? 'words' : '';

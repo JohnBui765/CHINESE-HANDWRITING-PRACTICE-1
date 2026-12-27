@@ -19,6 +19,7 @@ import {
 import { loadSettings, saveSettings, loadCurrent, saveCurrent, saveFile, copyText as copyToClipboard } from './store.js';
 import { makePdf as makePdfInWorker } from './pdf-maker.js';
 import { initPassageTab } from './passage-tab.js';
+import { initGrammarPanel } from './grammar-panel.js';
 import { passagePrompt } from './passage.js';
 import { ASK_BOXES, defaultTicks, askAvailable, tickBox, askTarget, pagesPrompt, isPromptPieceError } from './ask.js';
 import { KAI_FONT_NAMES, canReadComputerFonts, computerFontPermission, readKaiTi } from './kai-font.js';
@@ -63,6 +64,7 @@ const promptFiles = { loaded: false };
 let askSource = 'pages';
 let askTicks = defaultTicks('pages');
 let passageTab = null;       // tab 3 (passage-tab.js), once it is started
+let grammarPanel = null;     // the Grammar sheet on tab 2 (grammar-panel.js), once it is started
 
 // An English translation longer than this makes the example line print smaller: a warning.
 // A sentence of more than 15 boxes has its English on a line of its own on the sentence sheet,
@@ -441,6 +443,7 @@ function render() {
 function renderSheetTab() {
   const practice = settings.sheetType === 'practice';
   const sentences = settings.sheetType === 'sentences';
+  const grammar = settings.sheetType === 'grammar';
   for (const radio of document.querySelectorAll('input[name="sheet-type"]')) {
     radio.checked = radio.value === settings.sheetType;
   }
@@ -455,9 +458,17 @@ function renderSheetTab() {
   }
   $('sentence-message').textContent = sentenceSheetHint();
   renderPrintExamples();
-  $('grid-options').hidden = practice || sentences;
+  $('grid-options').hidden = practice || sentences || grammar;
   $('practice-options').hidden = !practice;
   $('sentence-options').hidden = !sentences;
+  // The Grammar sheet has its own file, check and buttons (grammar-panel.js); the word
+  // list's summary, notes and buttons step aside.
+  $('grammar-options').hidden = !grammar;
+  for (const id of ['sheet-summary', 'example-note', 'no-part-of-speech', 'list-sheet-buttons']) $(id).hidden = grammar;
+  if (grammar) {
+    $('print-examples').hidden = true;
+    return;
+  }
   $('example-note').textContent = exampleNote();
   $('default-rows').value = settings.defaultRows;
   $('default-rows').max = SIZES[settings.boxSize].maxRows;
@@ -845,6 +856,7 @@ function askNames() {
   const names = {
     words: 'Words', check: 'Check', examples: `${settings.exampleCount} example sentence(s) per word`,
     sentences: 'Sentences', fill: 'Fill in missing', copyText: 'Copy onto 稿纸', write: 'Write a passage',
+    grammar: 'Sum up a grammar chat',
   };
   return ASK_BOXES.filter(box => askTicks[box]).map(box => names[box]);
 }
@@ -917,11 +929,15 @@ function copyAsk() {
     askMessage('The prompts are not loaded yet. Try again in a moment.', 'problem');
     return;
   }
-  const where = target === 'passage' ? 'the Passage tab' : 'the Words tab';
+  const where = target === 'passage' ? 'the Passage tab' : target === 'grammar' ? 'the Sheet tab (Grammar sheet)' : 'the Words tab';
   let text = '';
   let done = '';
   try {
-    if (askSource === 'nothing') {
+    if (target === 'grammar') {
+      text = promptFiles.grammar;
+      done = 'Prompt copied. Paste it at the end of your grammar chat in ChatGPT, Gemini or Claude, then paste the ' +
+        `reply on ${where} and press \u201cRead text\u201d.`;
+    } else if (askSource === 'nothing') {
       text = passagePrompt(promptFiles.passageWrite,
         { level: settings.passageLevel, length: settings.passageLength, topic: settings.passageTopic });
       done = `Prompt copied: a passage at HSK ${settings.passageLevel} of about ${settings.passageLength} boxes. Paste ` +
@@ -957,7 +973,11 @@ function copyAsk() {
     askMessage(done, 'ok');
     $('ask').open = false;
     $('ask-summary').textContent = `Copied: ${$('ask-summary').textContent}. Paste the reply on ${where}.`;
-    showTab(target === 'passage' ? 'passage' : 'words');
+    if (target === 'grammar' && settings.sheetType !== 'grammar') {
+      settings.sheetType = 'grammar';
+      saveSettings(settings);
+    }
+    showTab(target === 'passage' ? 'passage' : target === 'grammar' ? 'sheet' : 'words');
   });
 }
 
@@ -1241,6 +1261,7 @@ function renderKaiFont() {
   $('kai-font-status').textContent = inUse + note;
   $('kai-font-status').className = note ? 'message problem' : 'hint';
   if (passageTab) passageTab.fontChanged();
+  if (grammarPanel) grammarPanel.refresh();
 }
 
 async function chooseKaiFont(value, asked) {
@@ -1378,7 +1399,7 @@ async function loadData() {
     worksheet: 'worksheet.txt', sentences: 'sentences.txt', worksheetSentences: 'worksheet-sentences.txt',
     addExamples: 'add-examples.txt', addCheckPages: 'add-check-pages.txt', pinyin: 'pinyin-meaning.txt',
     examples: 'examples.txt', pinyinExamples: 'pinyin-examples.txt', addCheckList: 'add-check-list.txt',
-    passageWrite: 'passage-write.txt', passageCopy: 'passage-copy.txt',
+    passageWrite: 'passage-write.txt', passageCopy: 'passage-copy.txt', grammar: 'grammar.txt',
   };
   const [commonText, fontText, ...texts] = await Promise.all([
     loadText('data/common3500.txt'),
@@ -1542,6 +1563,10 @@ async function start() {
   }
   // Tab 3 gets the same settings object (two copies would overwrite each other's keys), the
   // character lists and the handwriting font in use. Its prompts are in Ask an AI.
+  grammarPanel = initGrammarPanel({
+    fontChars,
+    kaiFont: { active: activeKaiFont, message: kaiFontMessage, prepare: prepareKaiFont },
+  });
   passageTab = initPassageTab({
     settings, fontChars, common,
     kaiFont: { active: activeKaiFont, message: kaiFontMessage, prepare: prepareKaiFont },

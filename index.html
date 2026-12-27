@@ -36,7 +36,7 @@
         <label class="choice"><input type="radio" name="ask-source" value="list">
           <span><b>My list</b> — the app adds the words of your list</span></label>
         <label class="choice"><input type="radio" name="ask-source" value="nothing">
-          <span><b>Nothing</b> — the AI writes a passage</span></label>
+          <span><b>Nothing</b> — the AI writes a passage, or sums up your grammar chat</span></label>
       </fieldset>
       <fieldset class="ask-boxes">
         <legend>The reply goes to the Words tab</legend>
@@ -121,6 +121,11 @@
           <label for="passage-topic" class="visually-hidden">Topic of the passage</label>
           <input id="passage-topic" type="text" autocomplete="off" placeholder="Topic (optional), e.g. 我的房间 or “my room”">
         </div>
+      </fieldset>
+      <fieldset class="ask-boxes">
+        <legend>The reply goes to the Sheet tab (Grammar sheet)</legend>
+        <label class="choice" id="ask-row-grammar"><input type="checkbox" id="ask-grammar">
+          <span><b>Sum up a grammar chat</b> — paste it at the end of your chat about a grammar point<span class="ask-why" id="ask-why-grammar"></span></span></label>
       </fieldset>
       <div class="buttons">
         <button type="button" id="ask-copy" class="primary">Copy prompt</button>
@@ -213,6 +218,8 @@
             <span><b>Practice sheet</b> — model list, side B only, mixed rounds</span></label>
           <label class="choice"><input type="radio" name="sheet-type" value="sentences">
             <span><b>Sentence sheet</b> — each sentence with its phrase above it, then empty rows to copy it</span></label>
+          <label class="choice"><input type="radio" name="sheet-type" value="grammar">
+            <span><b>Grammar sheet</b> — an AI’s grammar summary as a designed sheet, with a quiz and its answers</span></label>
         </fieldset>
 
         <div id="grid-options">
@@ -265,11 +272,43 @@
           <div id="no-sentence"></div>
         </div>
         <div id="no-part-of-speech"></div>
-        <div class="buttons">
-          <button type="button" id="make-pdf" class="primary">Make PDF</button>
-          <button type="button" id="save-pdf" class="primary" hidden>Save PDF</button>
+        <div id="list-sheet-buttons">
+          <div class="buttons">
+            <button type="button" id="make-pdf" class="primary">Make PDF</button>
+            <button type="button" id="save-pdf" class="primary" hidden>Save PDF</button>
+          </div>
+          <p id="progress" class="message" role="status" aria-live="polite"></p>
         </div>
-        <p id="progress" class="message" role="status" aria-live="polite"></p>
+
+        <!-- Grammar sheet: its own file, not the word list (js/grammar-panel.js) -->
+        <div id="grammar-options" hidden>
+          <label for="grammar-paste">Paste the AI’s grammar summary</label>
+          <textarea id="grammar-paste" rows="6" lang="zh" placeholder="# 在 | zài | Grammar&#10;## Verb | 动词 | to be at&#10;pattern: person + 在 + place&#10;= 我在家。 | Wǒ zài jiā. | I'm at home."></textarea>
+          <div class="buttons">
+            <button type="button" id="grammar-read" class="primary">Read text</button>
+            <button type="button" id="grammar-open">Open file…</button>
+          </div>
+          <input id="grammar-file" type="file" hidden
+            accept=".txt,.docx,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+          <p id="grammar-message" class="message" role="status" aria-live="polite"></p>
+          <p id="grammar-empty" class="hint">No grammar file yet. In Ask an AI at the top, choose Nothing and tick
+            “Sum up a grammar chat”, paste that prompt at the end of your grammar chat, then paste the reply here.</p>
+          <div id="grammar-check" hidden>
+            <p id="grammar-summary"></p>
+            <p id="grammar-verdict" class="hint"></p>
+            <ol id="grammar-problems" class="grammar-problems"></ol>
+            <div class="buttons">
+              <button type="button" id="grammar-save" class="quiet">Save file</button>
+              <button type="button" id="grammar-clear" class="quiet">Clear</button>
+            </div>
+            <p id="grammar-font" class="hint"></p>
+          </div>
+          <div class="buttons">
+            <button type="button" id="grammar-make" class="primary">Make PDF</button>
+            <button type="button" id="grammar-save-pdf" class="primary" hidden>Save PDF</button>
+          </div>
+          <p id="grammar-progress" class="message" role="status" aria-live="polite"></p>
+        </div>
       </div>
     </section>
 

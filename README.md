@@ -208,6 +208,29 @@ For practising whole sentences. On tab 2, choose **Sheet type → Sentence sheet
   sentences) asks for them.
 - The file is called `<list name>_sentences.pdf`.
 
+### The grammar sheet
+
+For a grammar point you talked through with an AI (在, 了, 的 / 地 / 得 …). It does not use your
+word list; it has its own file.
+
+1. At the end of your grammar chat, open **Ask an AI** at the top, choose **Nothing**, tick
+   **Sum up a grammar chat** and press **Copy prompt**. Paste it into the same chat.
+2. The AI answers with a file of tagged lines (`# 在 | zài | Grammar`, `pattern:`, `= ` examples,
+   `note:`, `rule:`, `compare:`, `wrong:` / `right:`, `quiz:` …). Copy it.
+3. On tab 2 choose **Sheet type → Grammar sheet**, paste the reply and press **Read text** (or
+   **Open file…** for a saved `.txt`).
+4. The app checks every line and lists the ones to look at, with their line numbers (orange:
+   check it; red: left out, for example a character the fonts don't have). Everything else is
+   printed.
+5. **Make PDF**, then **Save PDF** (`<word pinyin>_grammar.pdf`). **Save file** keeps the text.
+
+The sheet has a dark header with the word large in KaiTi, its pinyin, word classes and HSK level;
+numbered sections; each pattern as chips (the grammar word in a dark chip); every example in
+KaiTi with the grammar word **black** and the rest grey, its pinyin and English under it; tables
+for `rule:` and `compare:`; shaded boxes for notes, tone changes and (amber, "not sure") `check:`
+lines; the mistake struck through in red above its green correction; and the quiz, with its
+answers on a page of their own at the end.
+
 ### Tab 3 · Passage 稿纸
 
 For writing a whole text on Chinese composition paper (稿纸 gǎozhǐ), the way a school essay is
@@ -275,6 +298,7 @@ device (close and reopen it) before opening such a list there.
 - [ ] Make a sheet with **small** and with **large** boxes; **Save PDF** → **Save to Files**, and
       **Save PDF** → **Print**.
 - [ ] Choose **Sentence sheet** and make a PDF of a list with example sentences.
+- [ ] Choose **Grammar sheet**, paste a grammar file and make a PDF.
 - [ ] On tab 3, paste a passage, make a passage PDF in **Colour** and in **Black & white**, and
       save both.
 

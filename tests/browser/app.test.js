@@ -72,7 +72,7 @@ async function askPrompt(page, source, boxes, done = 'ok') {
     document.getElementById('ask-message').className = 'message';
   });
   await page.check(`input[name="ask-source"][value="${source}"]`);
-  for (const box of ['words', 'sentences', 'fill', 'copyText', 'write', 'check', 'examples']) {
+  for (const box of ['words', 'sentences', 'fill', 'copyText', 'write', 'grammar', 'check', 'examples']) {
     const input = page.locator(`#ask-${box}`);
     if (await input.isDisabled()) continue;
     const want = boxes.includes(box);
@@ -1044,6 +1044,33 @@ test('Print example sentence 1, 2, 3 on the Sheet tab, and a length for each exa
   assert.equal(await page.isVisible('#example-length-1'), false);
   const plain = await askPrompt(page, 'list', ['examples']);
   assert.ok(plain.endsWith('猫 (1)\n狗 (2)\n国 (3)\n'), plain.slice(-40));
+  assert.deepEqual(problems, []);
+  await context.close();
+});
+
+test('grammar sheet: the prompt, a pasted file with its check, and the PDF', async () => {
+  const { context, page, problems } = await openApp({ permissions: ['clipboard-read', 'clipboard-write'] });
+  await page.waitForTimeout(300);
+  const prompt = await askPrompt(page, 'nothing', ['grammar']);
+  assert.equal(prompt, fs.readFileSync(path.join(ROOT, 'prompts', 'grammar.txt'), 'utf8'));
+  // Copy prompt opens tab 2 on the Grammar sheet.
+  assert.ok(await page.isVisible('#grammar-options'));
+  assert.ok(await page.isChecked('input[name="sheet-type"][value="grammar"]'));
+  await page.fill('#grammar-paste', [
+    '# 和 | hé | Grammar', '## Conjunction | 连词 | and', 'pattern: noun + 和 + noun',
+    '= 我和你。 | Wǒ hé nǐ. | You and me.', 'vietnamese: no', 'quiz: 我＿你。 | 和 | You and me.',
+  ].join('\n'));
+  await page.click('#grammar-read');
+  const lines = await page.$$eval('#grammar-problems li', nodes => nodes.map(n => n.textContent));
+  assert.ok(lines.some(t => /^Line 3: This pattern has 1 example/.test(t)), lines.join(' | '));
+  assert.ok(lines.some(t => /^Line 5: Unknown tag/.test(t)), lines.join(' | '));
+  await page.click('#grammar-make');
+  await page.waitForSelector('#grammar-save-pdf:not([hidden])', { timeout: 60_000 });
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#grammar-save-pdf')]);
+  assert.equal(download.suggestedFilename(), '和 hé_grammar.pdf');
+  const file = path.join(OUT, 'app-grammar.pdf');
+  await download.saveAs(file);
+  assert.equal(fs.readFileSync(file).subarray(0, 5).toString(), '%PDF-');
   assert.deepEqual(problems, []);
   await context.close();
 });

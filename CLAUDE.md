@@ -149,6 +149,49 @@ an AI: words + characters = Words; sentences = Sentences of the text; pinyin, pa
 meaning = Fill in missing; example sentences = Example sentences; write / copy a passage = Write
 a passage / Copy the text onto 稿纸. Tab 2 no longer has the example settings or a copy button.
 
+## Grammar sheet (built December 2026)
+
+The fourth **Sheet type** on tab 2 (`settings.sheetType === 'grammar'`). It turns an AI's
+summary of a grammar chat into a designed PDF, the look of the 在 mock-up the owner approved.
+It does not use the word list: it has its own file (localStorage `chinese-handwriting-practice-1.grammar`,
+`{ name, text }`), pasted or opened in the block `#grammar-options` with its own Read text /
+Open file / Save file / Clear / Make PDF / Save PDF. With it chosen, the list's summary, notes
+and buttons on tab 2 are hidden.
+
+- **Prompt:** `prompts/grammar.txt`, the **Sum up a grammar chat** box in Ask an AI (source
+  Nothing; never with Write a passage; `askTarget` = `'grammar'`, Copy prompt opens tab 2 on the
+  Grammar sheet). The owner pastes it at the end of a grammar chat. The owner dropped the
+  Vietnamese contrast: no `vietnamese:` tag.
+- **Format** (one tag per line; `js/grammar.js` reads it): `# word | pinyin | Grammar`,
+  `level: HSK n | spoken/written/both`, `intro:`, `## name | Chinese term | gloss`,
+  `pattern: slot + word + slot`, `= hanzi | pinyin | English`, `note:`, `negative:` /
+  `question:` (a pattern, then one `= `), `rule: a | b`, `compare: a | b`, `tone:`, `wrong:` then
+  `right: hanzi | pinyin | English`, `quiz: hanzi with ＿ | answer | English`, `check:`. Code
+  fences, full-width `｜` and `：`, Kangxi radicals and `=>` arrows are accepted.
+- **Check** (`readGrammar(...).problems`, `{ line, kind, message }`): unknown tag, a line with
+  no tag, wrong `|` count, an example of more than 30 characters, pinyin that does not fit,
+  an example without the title word, a pattern without exactly 3 examples, a negative/question
+  without one, `wrong:` without `right:` (and the other way), a quiz without a gap or answer,
+  symbols the fonts can't print (shown as ?). These are orange and the line is still printed.
+  A Chinese character not in `data/font-chars.txt` is red and that line is left out.
+  Everything else prints (the owner's decision).
+- **Layout** (`js/grammar-sheet.js`, `layoutGrammar(doc, { measure })`): 15–195 mm, content
+  from 15 mm to 282 mm. Header band navy `#1f2a44` with the word in the handwriting font (46
+  pt), pinyin, word classes (from section terms read as parts of speech) and level, a red
+  badge. Numbered sections (red circle). Patterns as chips (Chinese slot dark, English slot
+  light). Examples: a red bar, KaiTi 17 pt with the title words (and a section's `compare:`
+  words) black `#000` and the rest 70% grey `#4d4d4d`, punctuation in the print font, pinyin
+  and English under. `rule:`/`compare:` two-column tables. `intro:`/`note:`/`tone:` shaded
+  boxes, `check:` amber. `wrong:` struck through in red with ✗, `right:` with a green ✓ (both
+  drawn as lines: the fonts have no ✓). Quiz with a gap line; the answers on a last page of their
+  own. Blocks never split; a heading stays with what follows; quiz questions stay together.
+- The layout needs text widths: the worker passes `fontMeasure(fontkit fonts)` (glyph advance
+  sums, the same pdf-lib uses); without it (tab 2's page count) widths are estimated.
+- `draw.js` gained `page.shapes` (rect with `radius`/`border`, circle), `t.bold` (the regular
+  font drawn twice a hair apart: there is no bold font) and `style.cap: 'round'`.
+- File `<word pinyin>_grammar.pdf`; PDF title and footer `Grammar · 在 zài`.
+- Tests: `tests/grammar.test.js`. Not built: copy boxes under the examples.
+
 ## Tech stack (fixed)
 
 - Plain HTML, CSS and JavaScript ES modules (`<script type="module">`). No framework, no
@@ -724,8 +767,9 @@ loses nothing, but saved lists are files, because browser storage can be wiped.
 
 ## Part 2: Make the sheet
 
-**Sheet type** setting: **Grid sheet** (the default, described first), **Practice sheet** or
-**Sentence sheet** (see "Practice sheet" and "Sentence sheet" below).
+**Sheet type** setting: **Grid sheet** (the default, described first), **Practice sheet**,
+**Sentence sheet** (see "Practice sheet" and "Sentence sheet" below) or **Grammar sheet** (see
+"Grammar sheet" above; it has its own file, not the list).
 
 **Box size** setting of the grid sheet: **Small boxes** (10 mm, the default) or **Large boxes**
 (15 mm). Both are described below. Common rules:
@@ -1004,6 +1048,8 @@ the reply format, `toPassageText`), read again at start.
   APIs, so Node can test it.
 - `js/sentence-sheet.js`: the sentence sheet: which sentences, their phrases and underlines, and
   the layout. No browser APIs, so Node can test it.
+- `js/grammar.js`: reads and checks a grammar file. `js/grammar-sheet.js`: the Grammar sheet's
+  layout. Both without browser APIs. `js/grammar-panel.js`: its block on tab 2.
 - `js/parts-of-speech.js`: the 16 parts of speech, reading one from a column, and the label
   (`名词 míngcí n.`). No browser APIs.
 - `js/pinyin.js`: the syllable table and `splitPinyin`. `js/listedit.js`: Split, Split all,
@@ -1374,6 +1420,13 @@ Test each of these and report the results in the assessment:
    lengths it still needs; a reply's sentence of the wrong length is left out and named; "Print
    example sentence 1, 2, 3" + Apply sets every word's Print ticks; on the sentence sheet the
    phrase is black in the KaiTi and print rows and the rest 70% grey.
+
+19. Grammar sheet: the Sum up a grammar chat box copies `prompts/grammar.txt` (no Vietnamese
+   parts) and opens tab 2 on the Grammar sheet; a pasted file is checked line by line (orange:
+   still printed; red: left out); the PDF has the header band, numbered sections, chips,
+   examples with the grammar word black and the rest grey, tables, tip and check boxes, the
+   mistake struck through above its correction, the quiz and its answers on a last page, and
+   the footer.
 
 ## Out of scope for v1
 

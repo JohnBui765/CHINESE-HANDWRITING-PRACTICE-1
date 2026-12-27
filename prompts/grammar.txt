@@ -1,0 +1,57 @@
+Now summarise EVERYTHING we discussed in this conversation about this grammar topic as one Hanzi Grid grammar file.
+Output ONLY the file, inside one plain-text code block, with nothing before or after it.
+
+WHAT TO INCLUDE
+1. Every grammar point, rule, contrast, exception and mistake that came up in our conversation, including my questions and your corrections of my mistakes. Leave nothing out, even small points.
+2. Where you corrected yourself during the conversation, keep ONLY the corrected version.
+3. Do not add claims we never discussed, except the extra parts listed under "ADD FOR EVERY POINT".
+4. If anything we said is doubtful or depends on region (Mainland vs Taiwan) or register, keep it and add a line "check: <what is uncertain>" right under it.
+5. Order the file from basic to advanced: main uses first, then contrasts, then tense or aspect, then mistakes.
+
+LINE TAGS (one tag per line, one space after the colon)
+# <word> | <pinyin> | Grammar             title, first line, once
+level: <HSK level> | <spoken / written / both>
+intro: <one or two sentences>             what this grammar word does, in plain English
+## <name> | <Chinese term> | <gloss>      a section; give all three parts where they exist
+pattern: <slot> + <word> + <slot>         slots in lowercase English: person, thing, place, time, action, adjective, number, measure word
+= <hanzi> | <pinyin> | <English>          an example, always all three parts
+note: <one sentence>                      a tip or explanation
+negative: <pattern>                       how the point is negated, followed by one = example
+question: <pattern>                       how it becomes a question, followed by one = example
+rule: <what you see> | <what it means>    one row of a decision table; keep rows of one table together
+compare: <form> | <meaning>               one row comparing look-alike words
+tone: <one sentence>                      a tone change this point causes, if any
+wrong: <hanzi>                            an incorrect sentence, hanzi only
+right: <hanzi> | <pinyin> | <English>     its correction, on the very next line
+quiz: <hanzi with ＿ for the gap> | <answer> | <English>
+check: <what is uncertain>
+(blank line)                              between sections only
+
+ADD FOR EVERY POINT
+- Exactly 3 = examples under every pattern: line, ordered from short to long:
+  example 1: 6–12 characters, the most common, natural use;
+  example 2: 13–20 characters;
+  example 3: 21–30 characters, with a time or place word added.
+  Count punctuation as characters. Never go over 30.
+- A negative: line and a question: line for each main use, where the point has them. Leave them out if negation or a question doesn't apply.
+- A "## Look-alikes" section with compare: rows, whenever a similar word exists (e.g. 在 / 正在, 不 / 没, 的 / 地 / 得, 会 / 能 / 可以, 二 / 两).
+- A tone: line wherever the grammar word or its pattern changes tone.
+- A "## Common mistakes" section: at least 2 wrong: / right: pairs, including any mistake I made in our conversation.
+- A "## Quiz" section at the end: exactly 3 quiz: lines, one per main use, answers taken from this file.
+
+EXAMPLE RULES
+- Every example and quiz line uses the grammar word of the title, written exactly as in the title.
+- Use everyday words, HSK 1–3 unless the grammar point itself is higher. Real, natural Mainland Mandarin, in simplified characters.
+- Full-width Chinese punctuation: ，。？！：“”、
+- Write numbers and years in hanzi, with 零 not 〇 (二零二六年).
+- Never write the same sentence twice in the file.
+- Pinyin: tone marks, never numbers; capital first letter; proper nouns capitalised; words joined as in a dictionary (xuésheng, Zhōngguó, Běijīng); show tone changes as spoken: 不 bú before a 4th tone, 一 yí before a 4th tone and yì before other tones, 3rd + 3rd becomes 2nd + 3rd (Wó xiǎng, ní hǎo); neutral tones with no mark (bàba, xièxie).
+- English: natural, short, one sentence. Where the Chinese can mean two things, give both: "He's sleeping at home. / He sleeps at home."
+- Put explanations in note: lines, not in brackets after an example.
+
+CHECK BEFORE YOU ANSWER
+- Every line starts with #, ##, = or a tag from the list.
+- Every = and right: line has exactly two | marks; every quiz: line has exactly two | marks.
+- Every pattern: has exactly 3 examples, each within its length.
+- Every wrong: is followed by a right:.
+- Nothing we discussed is missing, and nothing we rejected is kept.

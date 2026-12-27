@@ -7,7 +7,8 @@
 //   sheetType "grid" uses layout.js; "practice" uses practice.js with practice = { box, rounds, seed, name };
 //   "sentences" uses sentence-sheet.js with sentences = { box, copies };
 //   "passage" (tab 3) uses passage.js with passage (a PassageResult) and
-//   passageOptions = { box, colour, parts }
+//   passageOptions = { box, colour, parts };
+//   "grammar" (tab 2, Grammar sheet) uses grammar-sheet.js with grammar (from readGrammar)
 // The worker sends: { type: 'progress', text }, then { type: 'done', pdf, pages }
 //                   or { type: 'error', message }
 // This is the browser version of the worker / queue / poll pattern in reference/img2word.py.
@@ -16,6 +17,7 @@ import { layoutSheet } from './layout.js';
 import { layoutPractice } from './practice.js';
 import { layoutSentences } from './sentence-sheet.js';
 import { layoutPassage } from './passage.js';
+import { layoutGrammar, fontMeasure } from './grammar-sheet.js';
 import { drawSheet } from './draw.js';
 
 import * as fontkitModule from '../vendor/fontkit.esm.min.js';
@@ -27,6 +29,14 @@ let ukaiBytes = null;
 let printBytes = null;
 let kaitiBytes = null;   // Windows' KaiTi, sent by the page
 let kaitiFont = null;    // the same, read by fontkit, to check it has every character
+let measured = { kai: null, print: null, kaiBytes: null };   // fontkit fonts that measure texts (Grammar sheet)
+
+// The Grammar sheet places texts side by side, so it needs their widths in the real fonts.
+function measureWith(fonts) {
+  if (measured.kaiBytes !== fonts.kai) measured = { ...measured, kai: fontkit.create(new Uint8Array(fonts.kai)), kaiBytes: fonts.kai };
+  if (!measured.print) measured.print = fontkit.create(new Uint8Array(fonts.print));
+  return fontMeasure(measured);
+}
 
 async function loadFont(path) {
   const response = await fetch(new URL(path, import.meta.url));
@@ -69,7 +79,7 @@ function checkKaiTi(layout) {
 }
 
 self.onmessage = async event => {
-  const { items, sheetType, boxSize, practice, sentences, passage, passageOptions, title, kaiBytes } = event.data;
+  const { items, sheetType, boxSize, practice, sentences, passage, passageOptions, grammar, title, kaiBytes } = event.data;
   const kaiFont = event.data.kaiFont === 'kaiti' ? 'kaiti' : 'ukai';
   if (kaiBytes) {
     kaitiBytes = kaiBytes;
@@ -82,6 +92,7 @@ self.onmessage = async event => {
     if (sheetType === 'practice') layout = layoutPractice(items, practice);
     else if (sheetType === 'sentences') layout = layoutSentences(items, sentences);
     else if (sheetType === 'passage') layout = layoutPassage(passage, passageOptions);
+    else if (sheetType === 'grammar') layout = layoutGrammar(grammar, { measure: measureWith(fonts) });
     else layout = layoutSheet(items, boxSize);
     if (kaiFont === 'kaiti') checkKaiTi(layout);
     self.postMessage({ type: 'progress', text: `Drawing ${layout.pages.length} page(s)…` });

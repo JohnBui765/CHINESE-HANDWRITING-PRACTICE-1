@@ -261,3 +261,9 @@ legend { font-weight: 600; padding: 0 4px; }
 .print-examples .hint:empty { display: none; }
 .print-examples[hidden] { display: none; }
 .print-examples .tick[hidden] { display: none; }
+
+/* Grammar sheet (tab 2): the check of every line */
+.grammar-problems { padding-left: 0; list-style: none; margin: 8px 0; }
+.grammar-problems li { border-radius: 8px; padding: 6px 10px; margin: 4px 0; }
+.grammar-problems li.warn { background: var(--warn-bg); color: var(--warn); }
+.grammar-problems li.error { background: var(--error-bg); color: var(--error); }

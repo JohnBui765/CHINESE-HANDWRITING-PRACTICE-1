@@ -2,7 +2,7 @@
 // Runs inside the worker (js/sheet-worker.js) and in Node tests.
 
 import * as fontkitModule from '../vendor/fontkit.esm.min.js';
-import { PDFDocument, rgb } from '../vendor/pdf-lib.esm.min.js';
+import { PDFDocument, rgb, LineCapStyle } from '../vendor/pdf-lib.esm.min.js';
 import { PAGE_WIDTH, PAGE_HEIGHT } from './layout.js';
 
 const fontkit = fontkitModule.default ?? fontkitModule;
@@ -21,7 +21,30 @@ function line(page, l, style) {
     color: colour(style.color),
     dashArray: style.dash,       // undefined = solid line
     dashPhase: 0,
+    lineCap: style.cap === 'round' ? LineCapStyle.Round : undefined,
   });
+}
+
+// A filled rectangle (corners rounded by `radius`, an optional border) or a filled circle:
+// the grammar sheet's header band, chips, tip boxes and section numbers.
+function shape(page, s) {
+  const color = s.color ? colour(s.color) : undefined;
+  const border = s.border ? { borderColor: colour(s.border), borderWidth: s.borderWidth ?? 0.5 } : {};
+  if (s.kind === 'circle') {
+    page.drawCircle({ x: s.x, y: s.y, size: s.r, color, ...border });
+    return;
+  }
+  const r = Math.min(s.radius || 0, s.width / 2, s.height / 2);
+  if (!r) {
+    page.drawRectangle({ x: s.x, y: s.y, width: s.width, height: s.height, color, ...border });
+    return;
+  }
+  // An SVG path from the top-left corner, y going down (pdf-lib turns it the right way up).
+  const w = s.width;
+  const h = s.height;
+  const path = `M ${r} 0 H ${w - r} Q ${w} 0 ${w} ${r} V ${h - r} Q ${w} ${h} ${w - r} ${h} H ${r} ` +
+    `Q 0 ${h} 0 ${h - r} V ${r} Q 0 0 ${r} 0 Z`;
+  page.drawSvgPath(path, { x: s.x, y: s.y + h, color, ...border });
 }
 
 // A text in parts with their own font and size, side by side on one baseline (the sentence
@@ -93,6 +116,7 @@ export async function drawSheet(layout, fontBytes, title = 'Hanzi Grid', options
       page.drawRectangle({ x: f.x, y: f.y, width: f.width, height: f.height, color: colour(f.color) });
     }
     for (const l of p.hatch || []) line(page, l, style.hatch);
+    for (const s of p.shapes || []) shape(page, s);
 
     // 1. dashed centre crosses (the passage sheet has none)
     for (const l of p.crosses || []) line(page, l, style.cross);
@@ -134,6 +158,8 @@ export async function drawSheet(layout, fontBytes, title = 'Hanzi Grid', options
       const width = font.widthOfTextAtSize(t.text, size);
       const x = t.align === 'right' ? t.x - width : t.align === 'center' ? t.x - width / 2 : t.x;
       page.drawText(t.text, { x, y: t.y, size, font, color: colour(t.color) });
+      // A bold text (the grammar sheet's headings): the regular font drawn twice, a hair apart.
+      if (t.bold) page.drawText(t.text, { x: x + 0.022 * size, y: t.y, size, font, color: colour(t.color) });
       // An example sentence underlines its word: the same characters as in the boxes above.
       if (t.underline) {
         const start = x + font.widthOfTextAtSize(t.text.slice(0, t.underline.start), size);

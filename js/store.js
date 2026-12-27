@@ -4,8 +4,9 @@
 
 const PREFIX = 'chinese-handwriting-practice-1.';
 
-// sheetType: "grid" (small or large boxes), "practice" (model list, side B, mixed rounds) or
-//   "sentences" (each sentence with its phrase above it, then copies)
+// sheetType: "grid" (small or large boxes), "practice" (model list, side B, mixed rounds),
+//   "sentences" (each sentence with its phrase above it, then copies) or "grammar" (a grammar
+//   file as a designed sheet, js/grammar-sheet.js)
 // sentenceBox: the sentence sheet's box size in mm (15, 12 or 10); sentenceCopies: 1-6
 // "Copy AI prompt: example sentences" asks for: exampleCount sentences per phrase (1-3) at
 // level exampleLevel (HSK 1-6). exampleLengthMode "each": each sentence of a word has its own
@@ -68,6 +69,15 @@ export function loadPassage() {
 
 export function savePassage(passage) {
   write('passage', passage);
+}
+
+// The Grammar sheet's file (tab 2): { name, text }, the text as pasted or opened.
+export function loadGrammar() {
+  return read('grammar', null);
+}
+
+export function saveGrammar(grammar) {
+  write('grammar', grammar);
 }
 
 // Copies text to the clipboard. Call it directly inside the tap, with the text already loaded

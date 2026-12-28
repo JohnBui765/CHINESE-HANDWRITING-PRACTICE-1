@@ -240,6 +240,26 @@ for `rule:` and `compare:`; shaded boxes for notes, tone changes and (amber, "no
 lines; the mistake struck through in red above its green correction; and the quiz, with its
 answers on a page of their own at the end.
 
+### The blank sheet
+
+Pages of empty boxes, with no words: for free practice, dictation or copying from a book. It
+does not need a word list.
+
+1. On tab 2 choose **Sheet type → Blank sheet**.
+2. Pick the **Box size** (10, 12 or 15 mm), the **Guide lines in each box** (田字格 tián zì gé,
+   米字格 mǐ zì gé with the diagonals, or Plain) and the number of **Pages** (1–20).
+3. **Page layout** above decides the pinyin strip: **Full page with pinyin strip** puts a blank
+   strip on top of every box, **Full page** gives square boxes, **Classic** the wider margins.
+4. **Make PDF**, then **Save PDF** (`blank_10mm_strip.pdf`, `blank_15mm.pdf` …).
+
+Boxes per page (across × down):
+
+| Box | Full page with strip | Full page | Classic |
+|---|---|---|---|
+| 10 mm | 19 × 18 | 19 × 27 | 18 × 26 |
+| 12 mm | 16 × 16 | 16 × 23 | 15 × 21 |
+| 15 mm | 13 × 13 | 13 × 18 | 12 × 17 |
+
 ### Tab 3 · Passage 稿纸
 
 For writing a whole text on Chinese composition paper (稿纸 gǎozhǐ), the way a school essay is
@@ -308,6 +328,7 @@ device (close and reopen it) before opening such a list there.
       **Save PDF** → **Print**.
 - [ ] Choose **Sentence sheet** and make a PDF of a list with example sentences.
 - [ ] Choose **Grammar sheet**, paste a grammar file and make a PDF.
+- [ ] Choose **Blank sheet** and make a PDF with and without the pinyin strip.
 - [ ] On tab 3, paste a passage, make a passage PDF in **Colour** and in **Black & white**, and
       save both.
 

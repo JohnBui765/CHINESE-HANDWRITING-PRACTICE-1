@@ -6,7 +6,9 @@ const PREFIX = 'chinese-handwriting-practice-1.';
 
 // sheetType: "grid" (small or large boxes), "practice" (model list, side B, mixed rounds),
 //   "sentences" (each sentence with its phrase above it, then copies) or "grammar" (a grammar
-//   file as a designed sheet, js/grammar-sheet.js)
+//   file as a designed sheet, js/grammar-sheet.js) or "blank" (pages of empty boxes, no words,
+//   js/blank-sheet.js: blankBox 10, 12 or 15 mm, blankPages 1-20, blankGuide "tian" 田字格, "mi"
+//   米字格 or "plain"; its pinyin strip comes from pageLayout)
 // sentenceBox: the sentence sheet's box size in mm (15, 12 or 10); sentenceCopies: 1-6
 // "Copy AI prompt: example sentences" asks for: exampleCount sentences per phrase (1-3) at
 // level exampleLevel (HSK 1-6). exampleLengthMode "each": each sentence of a word has its own
@@ -14,8 +16,8 @@ const PREFIX = 'chinese-handwriting-practice-1.';
 // exampleLines lines (1 or 2) of sentenceBox boxes
 // printExamples: the ticks of "Print example sentence 1, 2, 3" on tab 2 (Apply sets every word)
 // pageLayout: the grid and sentence sheets' page, "classic" (15 mm side margins, square boxes),
-//   "full" (1 cm margins) or "full-pinyin" (1 cm margins and a 5 mm pinyin strip on top of every
-//   box, the default); see layout.js PAGE_LAYOUTS
+//   "full" (7 mm margins) or "full-pinyin" (7 mm margins and a 5 mm pinyin strip on top of every
+//   box, the default); see layout.js PAGE_LAYOUTS. The blank sheet uses it too.
 // kaiFont: the handwriting font, "kaiti" (Windows' KaiTi from this computer) or "ukai" (the
 //   app's backup font); see kai-font.js
 // Tab 3 (passage): passageBox 10, 12 or 8.5 (mm); passageColour "colour" or "bw";
@@ -27,6 +29,7 @@ export const DEFAULT_SETTINGS = {
   exampleLengthMode: 'each', exampleLengths: ['short', 'medium', 'long'], printExamples: [true, true, true],
   passageBox: 10, passageColour: 'colour', passageParts: { practice: true, key: true }, passageLevel: 1,
   passageLength: 150, passageTopic: '',
+  blankBox: 10, blankPages: 1, blankGuide: 'tian',
 };
 
 // localStorage can be missing or full (private browsing), so every read and write is

@@ -229,6 +229,8 @@
             <span><b>Sentence sheet</b> — each sentence with its phrase above it, then empty rows to copy it</span></label>
           <label class="choice"><input type="radio" name="sheet-type" value="grammar">
             <span><b>Grammar sheet</b> — an AI’s grammar summary as a designed sheet, with a quiz and its answers</span></label>
+          <label class="choice"><input type="radio" name="sheet-type" value="blank">
+            <span><b>Blank sheet</b> — pages of empty boxes, no words: free practice, dictation, copying from a book</span></label>
         </fieldset>
 
         <div id="grid-options">
@@ -279,6 +281,32 @@
           </div>
           <p id="sentence-message" class="hint"></p>
           <div id="no-sentence"></div>
+        </div>
+        <!-- Blank sheet: empty boxes, no word list (js/blank-sheet.js); the pinyin strip comes from Page layout -->
+        <div id="blank-options" hidden>
+          <fieldset>
+            <legend>Box size</legend>
+            <label class="choice"><input type="radio" name="blank-box" value="10">
+              <span><b>10 mm</b> — 19 boxes per row on a full page (18 on Classic)</span></label>
+            <label class="choice"><input type="radio" name="blank-box" value="12">
+              <span><b>12 mm</b> — 16 per row (15 on Classic)</span></label>
+            <label class="choice"><input type="radio" name="blank-box" value="15">
+              <span><b>15 mm</b> — 13 per row (12 on Classic), the biggest</span></label>
+          </fieldset>
+          <fieldset>
+            <legend>Guide lines in each box</legend>
+            <label class="choice"><input type="radio" name="blank-guide" value="tian">
+              <span><b>田字格</b> tián zì gé — a dashed cross, as on the other sheets</span></label>
+            <label class="choice"><input type="radio" name="blank-guide" value="mi">
+              <span><b>米字格</b> mǐ zì gé — the cross and both diagonals</span></label>
+            <label class="choice"><input type="radio" name="blank-guide" value="plain">
+              <span><b>Plain</b> — no guide lines</span></label>
+          </fieldset>
+          <div class="setting">
+            <label for="blank-pages">Pages (1–20)</label>
+            <input id="blank-pages" type="number" min="1" max="20" inputmode="numeric">
+          </div>
+          <p class="hint">The pinyin strip comes from Page layout above: “Full page with pinyin strip” puts one on top of every box.</p>
         </div>
         <div id="no-part-of-speech"></div>
         <div id="list-sheet-buttons">

@@ -1074,3 +1074,37 @@ test('grammar sheet: the prompt, a pasted file with its check, and the PDF', asy
   assert.deepEqual(problems, []);
   await context.close();
 });
+
+test('blank sheet: empty boxes with no word list, its settings kept, and the PDF', async () => {
+  const { context, page, problems } = await openApp();
+  await page.click('#tab-sheet');
+  await page.check('input[name="sheet-type"][value="blank"]');
+  assert.ok(await page.isVisible('#blank-options'));
+  assert.ok(await page.isVisible('#page-layout'));
+  assert.ok(await page.isHidden('#grid-options'));
+  // The list is empty, and Make PDF still works.
+  assert.equal(await page.isDisabled('#make-pdf'), false);
+  assert.match(await page.textContent('#sheet-summary'), /Blank sheet: 1 page\(s\) of 19 × 18 10 mm boxes \(田字格\), with a pinyin strip/);
+  await page.check('input[name="page-layout"][value="full"]');
+  await page.check('input[name="blank-box"][value="15"]');
+  await page.check('input[name="blank-guide"][value="mi"]');
+  await page.fill('#blank-pages', '3');
+  await page.dispatchEvent('#blank-pages', 'change');
+  assert.match(await page.textContent('#sheet-summary'), /Blank sheet: 3 page\(s\) of 13 × 18 15 mm boxes \(米字格\)\./);
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('chinese-handwriting-practice-1.settings')));
+  assert.deepEqual([saved.sheetType, saved.blankBox, saved.blankPages, saved.blankGuide], ['blank', 15, 3, 'mi']);
+  await page.click('#make-pdf');
+  await page.waitForSelector('#save-pdf:not([hidden])', { timeout: 60_000 });
+  assert.match(await page.textContent('#progress'), /Done: 3 page\(s\)/);
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#save-pdf')]);
+  assert.equal(download.suggestedFilename(), 'blank_15mm_mizige.pdf');
+  const file = path.join(OUT, 'app-blank.pdf');
+  await download.saveAs(file);
+  assert.equal(fs.readFileSync(file).subarray(0, 5).toString(), '%PDF-');
+  // Back on the grid sheet, the blank options step aside.
+  await page.check('input[name="sheet-type"][value="grid"]');
+  assert.ok(await page.isHidden('#blank-options'));
+  assert.match(await page.textContent('#sheet-summary'), /The list is empty/);
+  assert.deepEqual(problems, []);
+  await context.close();
+});

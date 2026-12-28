@@ -192,6 +192,34 @@ and buttons on tab 2 are hidden.
 - File `<word pinyin>_grammar.pdf`; PDF title and footer `Grammar · 在 zài`.
 - Tests: `tests/grammar.test.js`. Not built: copy boxes under the examples.
 
+## Blank sheet (built December 2026)
+
+The fifth **Sheet type** on tab 2 (`settings.sheetType === 'blank'`, the owner's decision): pages
+of empty boxes, no words, for free practice, dictation or copying from a book. It needs **no word
+list** (`sheetProblem` returns nothing for it; Make PDF works with an empty list), and the list's
+notes (example note, no part of speech, Print example sentence) are hidden.
+
+- **Settings** (block `#blank-options`, `js/blank-sheet.js`): `blankBox` 10 / 12 / 15 mm (default
+  10), `blankGuide` `tian` 田字格 (default; the dashed cross of the other sheets), `mi` 米字格 (the
+  cross and both diagonals) or `plain`, `blankPages` 1–20 (default 1, `clampPages`).
+- **The pinyin strip comes from Page layout** (no switch of its own): `full-pinyin` = 7 mm
+  margins and a 5 mm strip on top of every box (thin `#b0b0b0` line under it, no guide lines in
+  it); `full` = 7 mm margins, square boxes; `classic` = 15 mm side margins, grid between 20 and
+  280 mm. Page layout is shown for the blank sheet.
+- **Geometry** (`blankGeometry(box, pageLayout)`): as many whole boxes as fit across (196 mm, or
+  180 mm on Classic) and whole rows down (7–285.5 mm, or 20–280 mm), the grid centred both ways.
+  Across × down: 10 mm 19 × 18 / 19 × 27 / 18 × 26 (with strip / full / classic), 12 mm 16 × 16 /
+  16 × 23 / 15 × 21, 15 mm 13 × 13 / 13 × 18 / 12 × 17.
+- Lines: 10 mm boxes the small-box style, 12 and 15 mm the large-box style (as the sentence
+  sheet). Full page: the footer lined up with the grid at 288.5 mm (`fullFooter`); Classic: the
+  usual footer at 291 mm.
+- Footer name and PDF title `Blank sheet · 10 mm · pinyin strip` (`blankTitle`; 米字格 or plain
+  boxes added when chosen); file `blank_10mm_strip.pdf`, `blank_15mm.pdf`,
+  `blank_12mm_mizige.pdf`, `blank_12mm_plain.pdf` (`blankFileName`).
+- The worker: `sheetType: 'blank'` with `blank = { box, pageLayout, pages, guide }` →
+  `layoutBlank` (same page shape as `layoutSheet`; draw.js unchanged).
+- Tests: `tests/blank-sheet.test.js`; a browser test at the end of `tests/browser/app.test.js`.
+
 ## Page layout: full page and a pinyin strip (built December 2026)
 
 The owner's decision: a setting **Page layout** on tab 2, under Handwriting font
@@ -809,8 +837,9 @@ loses nothing, but saved lists are files, because browser storage can be wiped.
 ## Part 2: Make the sheet
 
 **Sheet type** setting: **Grid sheet** (the default, described first), **Practice sheet**,
-**Sentence sheet** (see "Practice sheet" and "Sentence sheet" below) or **Grammar sheet** (see
-"Grammar sheet" above; it has its own file, not the list).
+**Sentence sheet** (see "Practice sheet" and "Sentence sheet" below), **Grammar sheet** (see
+"Grammar sheet" above; it has its own file, not the list) or **Blank sheet** (see "Blank sheet"
+above; empty boxes, no list).
 
 **Box size** setting of the grid sheet: **Small boxes** (10 mm, the default) or **Large boxes**
 (15 mm). Both are described below. Common rules:
@@ -1060,7 +1089,8 @@ sheet type (grid), page layout (`pageLayout`: `full-pinyin`, `full` or `classic`
 sentences per phrase (`exampleCount`, 1) and their length (`exampleLengthMode`: `each`, with
 `exampleLengths` short, medium, long; or `same`, with `exampleLines`, 1 line), the ticks of
 "Print example sentence 1, 2, 3" (`printExamples`, all on), and the
-handwriting font (`kaiFont`: `kaiti`, or `ukai` for the backup). Tab 3: `passageBox` (10, 12 or
+handwriting font (`kaiFont`: `kaiti`, or `ukai` for the backup), the blank sheet's `blankBox`
+(10), `blankPages` (1) and `blankGuide` (`tian`). Tab 3: `passageBox` (10, 12 or
 8.5), `passageColour` (`colour` or `bw`), `passageParts` (`{ practice, key }`, both true), and the
 write prompt's `passageLevel` (1–6), `passageLength` (100, 150, 200, 300; default 150) and
 `passageTopic` (''). `app.js` loads the settings once and passes the same object to tab 3 (two
@@ -1089,6 +1119,7 @@ the reply format, `toPassageText`), read again at start.
   APIs, so Node can test it.
 - `js/sentence-sheet.js`: the sentence sheet: which sentences, their phrases and underlines, and
   the layout. No browser APIs, so Node can test it.
+- `js/blank-sheet.js`: the Blank sheet's geometry, layout, title and file name. No browser APIs.
 - `js/grammar.js`: reads and checks a grammar file. `js/grammar-sheet.js`: the Grammar sheet's
   layout. Both without browser APIs. `js/grammar-panel.js`: its block on tab 2.
 - `js/parts-of-speech.js`: the 16 parts of speech, reading one from a column, and the label
@@ -1468,6 +1499,10 @@ Test each of these and report the results in the assessment:
    examples with the grammar word black and the rest grey, tables, tip and check boxes, the
    mistake struck through above its correction, the quiz and its answers on a last page, and
    the footer.
+
+20. Blank sheet: with an empty list, every box size (10 / 12 / 15 mm) in every page layout gives
+   the boxes-per-page table in "Blank sheet"; the strip has a line under it and no guide lines;
+   田字格 / 米字格 / plain; 1–20 pages; `blank_<size>mm[_strip][_mizige|_plain].pdf`.
 
 ## Out of scope for v1
 

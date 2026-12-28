@@ -8,7 +8,8 @@
 //   "sentences" uses sentence-sheet.js with sentences = { box, copies };
 //   "passage" (tab 3) uses passage.js with passage (a PassageResult) and
 //   passageOptions = { box, colour, parts };
-//   "grammar" (tab 2, Grammar sheet) uses grammar-sheet.js with grammar (from readGrammar)
+//   "grammar" (tab 2, Grammar sheet) uses grammar-sheet.js with grammar (from readGrammar);
+//   "blank" (tab 2, Blank sheet) uses blank-sheet.js with blank = { box, pageLayout, pages, guide }
 // The worker sends: { type: 'progress', text }, then { type: 'done', pdf, pages }
 //                   or { type: 'error', message }
 // This is the browser version of the worker / queue / poll pattern in reference/img2word.py.
@@ -18,6 +19,7 @@ import { layoutPractice } from './practice.js';
 import { layoutSentences } from './sentence-sheet.js';
 import { layoutPassage } from './passage.js';
 import { layoutGrammar, fontMeasure } from './grammar-sheet.js';
+import { layoutBlank } from './blank-sheet.js';
 import { drawSheet } from './draw.js';
 
 import * as fontkitModule from '../vendor/fontkit.esm.min.js';
@@ -79,7 +81,7 @@ function checkKaiTi(layout) {
 }
 
 self.onmessage = async event => {
-  const { items, sheetType, boxSize, pageLayout, practice, sentences, passage, passageOptions, grammar, title, kaiBytes } = event.data;
+  const { items, sheetType, boxSize, pageLayout, practice, sentences, passage, passageOptions, grammar, blank, title, kaiBytes } = event.data;
   const kaiFont = event.data.kaiFont === 'kaiti' ? 'kaiti' : 'ukai';
   if (kaiBytes) {
     kaitiBytes = kaiBytes;
@@ -93,6 +95,7 @@ self.onmessage = async event => {
     else if (sheetType === 'sentences') layout = layoutSentences(items, sentences);
     else if (sheetType === 'passage') layout = layoutPassage(passage, passageOptions);
     else if (sheetType === 'grammar') layout = layoutGrammar(grammar, { measure: measureWith(fonts) });
+    else if (sheetType === 'blank') layout = layoutBlank(blank);
     else layout = layoutSheet(items, boxSize, pageLayout);
     if (kaiFont === 'kaiti') checkKaiTi(layout);
     self.postMessage({ type: 'progress', text: `Drawing ${layout.pages.length} page(s)…` });

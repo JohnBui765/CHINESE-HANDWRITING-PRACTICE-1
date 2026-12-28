@@ -20,6 +20,7 @@ import { loadSettings, saveSettings, loadCurrent, saveCurrent, saveFile, copyTex
 import { makePdf as makePdfInWorker } from './pdf-maker.js';
 import { initPassageTab } from './passage-tab.js';
 import { initGrammarPanel } from './grammar-panel.js';
+import { blankGeometry, blankTitle, blankFileName, blankBoxOf, blankGuideOf, clampPages, GUIDE_NAMES } from './blank-sheet.js';
 import { passagePrompt } from './passage.js';
 import { ASK_BOXES, defaultTicks, askAvailable, tickBox, askTarget, pagesPrompt, isPromptPieceError } from './ask.js';
 import { KAI_FONT_NAMES, canReadComputerFonts, computerFontPermission, readKaiTi } from './kai-font.js';
@@ -36,6 +37,9 @@ import {
 
 const settings = loadSettings();
 if (!PAGE_LAYOUTS.includes(settings.pageLayout)) settings.pageLayout = DEFAULT_PAGE_LAYOUT;
+settings.blankBox = blankBoxOf(settings.blankBox);
+settings.blankGuide = blankGuideOf(settings.blankGuide);
+settings.blankPages = clampPages(settings.blankPages);
 // The current list. Each entry is an Entry from extract.js plus rows (a number or "Page").
 let list = loadCurrent() || { name: '', entries: [], notices: [] };
 // A list kept by an older version: its example sentences move to the `examples` lists.
@@ -43,6 +47,7 @@ list.entries = upgradeEntries(list.entries);
 let editing = -1;        // index of the word being edited, or -1
 let pdfBlob = null;      // the last PDF built
 let pdfKind = 'grid';    // its sheet type, for the file name
+let pdfName = '';        // the blank sheet's file name (it has no list name)
 
 // Loaded at start-up (and cached by the service worker for offline use).
 let common = new Set();      // the 3,500 common characters
@@ -445,6 +450,7 @@ function renderSheetTab() {
   const practice = settings.sheetType === 'practice';
   const sentences = settings.sheetType === 'sentences';
   const grammar = settings.sheetType === 'grammar';
+  const blank = settings.sheetType === 'blank';
   for (const radio of document.querySelectorAll('input[name="sheet-type"]')) {
     radio.checked = radio.value === settings.sheetType;
   }
@@ -454,7 +460,7 @@ function renderSheetTab() {
   for (const radio of document.querySelectorAll('input[name="page-layout"]')) {
     radio.checked = radio.value === settings.pageLayout;
   }
-  // The page layout is for the grid sheet and the sentence sheet only.
+  // The page layout is for the grid, sentence and blank sheets only.
   $('page-layout').hidden = practice || grammar;
   for (const radio of document.querySelectorAll('input[name="practice-box"]')) {
     radio.checked = Number(radio.value) === settings.practiceBox;
@@ -464,15 +470,25 @@ function renderSheetTab() {
   }
   $('sentence-message').textContent = sentenceSheetHint();
   renderPrintExamples();
-  $('grid-options').hidden = practice || sentences || grammar;
+  $('grid-options').hidden = practice || sentences || grammar || blank;
   $('practice-options').hidden = !practice;
   $('sentence-options').hidden = !sentences;
   // The Grammar sheet has its own file, check and buttons (grammar-panel.js); the word
   // list's summary, notes and buttons step aside.
   $('grammar-options').hidden = !grammar;
+  $('blank-options').hidden = !blank;
   for (const id of ['sheet-summary', 'example-note', 'no-part-of-speech', 'list-sheet-buttons']) $(id).hidden = grammar;
   if (grammar) {
     $('print-examples').hidden = true;
+    return;
+  }
+  // The Blank sheet needs no word list: the list's notes step aside, Make PDF stays.
+  if (blank) {
+    $('print-examples').hidden = true;
+    $('example-note').hidden = true;
+    $('no-part-of-speech').hidden = true;
+    renderBlankOptions();
+    $('make-pdf').disabled = false;
     return;
   }
   $('example-note').textContent = exampleNote();
@@ -499,8 +515,29 @@ function renderSheetTab() {
   $('make-pdf').disabled = Boolean(problem);
 }
 
+// Tab 2, Blank sheet: its settings and a line on what the PDF holds.
+function renderBlankOptions() {
+  for (const radio of document.querySelectorAll('input[name="blank-box"]')) {
+    radio.checked = Number(radio.value) === settings.blankBox;
+  }
+  for (const radio of document.querySelectorAll('input[name="blank-guide"]')) {
+    radio.checked = radio.value === settings.blankGuide;
+  }
+  $('blank-pages').value = settings.blankPages;
+  const g = blankGeometry(settings.blankBox, settings.pageLayout);
+  const strip = g.stripMm ? ', with a pinyin strip on top of every box' : '';
+  $('sheet-summary').textContent = `Blank sheet: ${settings.blankPages} page(s) of ${g.columns} × ${g.rows} ` +
+    `${settings.blankBox} mm boxes (${GUIDE_NAMES[settings.blankGuide]})${strip}.`;
+}
+
+// The blank sheet's settings, for the worker.
+function blankOptions() {
+  return { box: settings.blankBox, pageLayout: settings.pageLayout, pages: settings.blankPages, guide: settings.blankGuide };
+}
+
 // Why the PDF cannot be made now, or ''.
 function sheetProblem() {
+  if (settings.sheetType === 'blank') return '';   // empty boxes need no word list
   if (!list.entries.length) return 'The list is empty. Add words on tab 1 first.';
   const errors = errorCount();
   if (errors) return `${errors} word(s) have a red error. Fix them on tab 1 before making the PDF.`;
@@ -1292,16 +1329,20 @@ async function makePdf() {
   $('progress').className = 'message';
   $('progress').textContent = 'Starting…';
   pdfKind = settings.sheetType;
+  const blank = settings.sheetType === 'blank';
+  pdfName = blank ? blankFileName(blankOptions()) : '';
   try {
     const result = await makePdfInWorker({
-      items: sheetItems(),
+      items: blank ? [] : sheetItems(),
       sheetType: settings.sheetType,
       boxSize: settings.boxSize,
       pageLayout: settings.pageLayout,
       // A new random order of the mixed rounds every time the PDF is made.
       practice: practiceOptions(Math.floor(Math.random() * 2 ** 32)),
       sentences: sentenceOptions(),
-      title: list.name || 'Untitled',
+      blank: blankOptions(),
+      // The footer and the PDF title: the list name, or for the blank sheet what it is.
+      title: blank ? blankTitle(blankOptions()) : list.name || 'Untitled',
       ...kaiFontMessage(),
     }, text => { $('progress').textContent = text; });
     pdfBlob = new Blob([result.pdf], { type: 'application/pdf' });
@@ -1333,7 +1374,7 @@ async function prepareKaiFont() {
 function savePdf() {
   if (!pdfBlob) return;
   const kind = pdfKind === 'practice' || pdfKind === 'sentences' ? pdfKind : 'grid';
-  const name = `${safeFileName(list.name || 'Untitled')}_${kind}.pdf`;
+  const name = pdfKind === 'blank' && pdfName ? pdfName : `${safeFileName(list.name || 'Untitled')}_${kind}.pdf`;
   saveFile(pdfBlob, name).catch(error => {
     $('progress').textContent = `Could not save: ${error.message}`;
     $('progress').className = 'message problem';
@@ -1548,6 +1589,25 @@ function wireUp() {
       listChanged();
     });
   }
+  for (const radio of document.querySelectorAll('input[name="blank-box"]')) {
+    radio.addEventListener('change', () => {
+      settings.blankBox = blankBoxOf(radio.value);
+      saveSettings(settings);
+      listChanged();
+    });
+  }
+  for (const radio of document.querySelectorAll('input[name="blank-guide"]')) {
+    radio.addEventListener('change', () => {
+      settings.blankGuide = blankGuideOf(radio.value);
+      saveSettings(settings);
+      listChanged();
+    });
+  }
+  $('blank-pages').addEventListener('change', () => {
+    settings.blankPages = clampPages($('blank-pages').value);
+    saveSettings(settings);
+    listChanged();
+  });
   $('sentence-copies').addEventListener('change', () => {
     settings.sentenceCopies = clampCopies($('sentence-copies').value);
     saveSettings(settings);

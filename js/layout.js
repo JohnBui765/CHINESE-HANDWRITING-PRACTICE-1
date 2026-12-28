@@ -3,7 +3,7 @@
 // Everything here is in PDF points, measured from the BOTTOM-left corner of the page
 // (the same as reportlab and pdf-lib).
 
-import { isSentence, chineseChars, PUNCTUATION, SHORT_EXAMPLE_BOXES } from './extract.js';
+import { isSentence, chineseChars, PUNCTUATION, SHORT_EXAMPLE_BOXES, EXAMPLE_MAX_BOXES } from './extract.js';
 import { partOfSpeechLabel, partOfSpeechAndMeaning } from './parts-of-speech.js';
 
 // The font of a character in the KaiTi row. Punctuation comes from the print font: its marks
@@ -61,8 +61,9 @@ export function pageLayoutOf(value) {
 // The full-page layouts: 7 mm margins. Everything sits between 7 and 285.5 mm from the top; the
 // footer's baseline is at 288.5 mm, so its letters end 7.9 mm above the paper's edge. The small
 // grid takes as many whole rows as fit and is centred in that height; large boxes put their
-// first label at 11 mm and end a grid by 280.5 mm (its example line is 4.5 mm lower). The last
-// block on a page gets extra empty rows down to the bottom, so no blank band is left.
+// first label at 11 mm and end a grid by 280.5 mm (its example line is 4.5 mm lower). Pages flow:
+// every word gets exactly its empty rows, and a word that does not fit whole starts in the space
+// that is left and carries its empty rows on at the top of the next page, under "(continued)".
 export const FULL_MARGIN = 7;          // mm on every side
 const FULL_CONTENT_BOTTOM = 285.5;     // mm from the top: nothing but the footer below this
 const LARGE_FULL_FIRST_LABEL = 11;
@@ -71,6 +72,9 @@ const LARGE_FULL_LOWEST_BOTTOM = 280.5;   // a grid with its example line under 
 // 3 mm under a grid (6.5 when the example line is under it), the next label 5 mm under the cut
 // line, its grid 2.5 mm under the label: 10.5 mm from one grid to the next instead of 16.5.
 const FULL_GRID_TO_CUT = 3;
+// A long example sentence (more boxes than one row) has two lines under the grid on a full page:
+// its pinyin, then "- English", 4.5 mm apart. The cut line is then 11 mm under the grid.
+const FULL_GRID_TO_CUT_TWO = 11;
 const FULL_CUT_TO_LABEL = 5;
 const FULL_LABEL_TO_GRID = 2.5;
 export const FULL_FOOTER_Y = 288.5;    // mm from the top: the footer's baseline in the full layouts
@@ -117,9 +121,18 @@ export function gridGeometry(boxSize, pageLayout = 'classic') {
     g.cutToLabelMm = full ? FULL_CUT_TO_LABEL : CUT_TO_LABEL;
     g.gridTopMm = g.firstLabelMm + g.labelToGridMm;
     g.lowestBottomMm = full ? LARGE_FULL_LOWEST_BOTTOM : LARGE_LOWEST_BOTTOM;
-    // A block without an example line may go lower on a full page (its grid may end at 285.5).
-    g.bottomFor = withExample => (full && !withExample ? FULL_CONTENT_BOTTOM : g.lowestBottomMm);
-    g.gridToCutFor = withExample => (full && !withExample ? FULL_GRID_TO_CUT : GRID_TO_CUT);
+    // under = the lines of text under a grid (0, 1 or 2; true = 1). On a full page a block with
+    // no line under it may go lower (its grid may end at 285.5), one with two lines ends by 276.
+    g.bottomFor = under => {
+      const n = Number(under) || 0;
+      if (!full) return g.lowestBottomMm;
+      return n === 0 ? FULL_CONTENT_BOTTOM : n === 1 ? g.lowestBottomMm : g.lowestBottomMm - GRID_TO_EXAMPLE;
+    };
+    g.gridToCutFor = under => {
+      const n = Number(under) || 0;
+      if (!full) return GRID_TO_CUT;
+      return n === 0 ? FULL_GRID_TO_CUT : n === 1 ? GRID_TO_CUT : FULL_GRID_TO_CUT_TWO;
+    };
     g.rowsPerPage = Math.floor((g.lowestBottomMm - g.gridTopMm) / cellMm + 1e-6);
   }
   g.maxRows = g.rowsPerPage - 2;   // "Page" = the empty rows left after the KaiTi and print rows
@@ -151,6 +164,17 @@ const LABEL_SIZE = 12;              // points
 // about 1 mm from the grid above and from the cut line below.
 const GRID_TO_EXAMPLE = 4.5;        // grid bottom -> example baseline (mm)
 const EXAMPLE_SIZE = 10;            // points; draw.js shrinks a longer line to the grid width
+
+// The rest of a word's empty rows carried on to the next page (full page only) are marked
+// "女朋友 (continued)" in grey: above the grid on small boxes, in the label line on large boxes.
+const CONTINUED_COLOR = '#666666';
+const CONTINUED_SMALL_SIZE = 7;     // points
+const CONTINUED_SMALL_GAP = 1.3;    // mm from the grid top up to the baseline
+export function continuedText(word) {
+  const chars = [...word];
+  const shown = chars.length > 12 ? chars.slice(0, 12).join('') + '…' : word;
+  return `${shown}   (continued)`;
+}
 
 // Turn "mm from the page top" into points from the page bottom.
 function fromTop(mm) {
@@ -234,22 +258,77 @@ export function exampleUnderline(item) {
   return start < 0 ? null : { start, end: start + word.length };
 }
 
-// Large boxes write a word's example sentence in KaiTi, one character per box, on its own row
-// right under the model rows. Only a short sentence (12 boxes at most: one row) is printed
-// there; a longer one is printed on the sentence sheet only. Small boxes print none.
-export function exampleRows(item, boxSize) {
-  if (boxSize !== 'large' || !item.example) return 0;
-  const boxes = [...item.example].length;
-  if (boxes > SHORT_EXAMPLE_BOXES) return 0;
-  return Math.ceil(boxes / SIZES.large.columns);
+// The most boxes an example sentence may have to be written under its word on the large-box
+// sheet: 12 (one row) on the classic page; on a full page 30 (every example sentence), on as
+// many rows of 13 as it needs.
+export function exampleLimit(boxSize, pageLayout = 'classic') {
+  if (boxSize !== 'large') return 0;
+  return gridGeometry('large', pageLayout).full ? EXAMPLE_MAX_BOXES : SHORT_EXAMPLE_BOXES;
 }
 
-// The rows of one block: model lines (KaiTi + print each), the example sentence's row and the
+// Large boxes write a word's example sentence in KaiTi, one character per box, on its own
+// row(s) right under the model rows: one row of 12 on the classic page (a longer sentence is
+// printed on the sentence sheet only), as many rows of 13 as it needs on a full page (a
+// sentence of 14–26 boxes takes 2 rows, 27–30 take 3). Small boxes print none.
+export function exampleRows(item, boxSize, pageLayout = 'classic') {
+  if (boxSize !== 'large' || !item.example) return 0;
+  const boxes = [...item.example].length;
+  if (boxes > exampleLimit(boxSize, pageLayout)) return 0;
+  return Math.ceil(boxes / gridGeometry('large', pageLayout).columns);
+}
+
+// The lines of text under a large-box grid with an example sentence: one line
+// "sentence   pinyin   - English" (the word underlined) for a sentence of one row; for a longer
+// one (a full page only) its pinyin on one line and "- English" on the next, since the sentence
+// is in the boxes above (on one line they would print too small).
+export function exampleUnderLines(item, pageLayout = 'classic') {
+  const rows = exampleRows(item, 'large', pageLayout);
+  if (!rows) return [];
+  if (rows === 1) return [{ text: exampleText(item), underline: exampleUnderline(item) }];
+  return [item.examplePinyin, item.exampleMeaning ? '- ' + item.exampleMeaning : '']
+    .filter(Boolean).map(text => ({ text, underline: null }));
+}
+
+// The rows of one block: model lines (KaiTi + print each), the example sentence's rows and the
 // empty rows.
+function headRows(item, boxSize, pageLayout = 'classic') {
+  return 2 * modelLines(item.word, boxSize, pageLayout) + exampleRows(item, boxSize, pageLayout);
+}
 function blockRows(item, boxSize, pageLayout = 'classic') {
   const lines = modelLines(item.word, boxSize, pageLayout);
-  const extra = exampleRows(item, boxSize);
+  const extra = exampleRows(item, boxSize, pageLayout);
   return 2 * lines + extra + emptyRows(item.rows, boxSize, lines, extra, pageLayout);
+}
+
+// A full page flows: a word starts on the page it is on when its model rows, its example rows and
+// at least one empty row fit there (or all of them, with no empty rows); the empty rows that do
+// not fit go on at the top of the next page as a "continued" piece. "Page" always starts a new
+// page. fit(top) = how many rows fit from that place down; next(piece) = where the next piece on
+// the same page starts; start = the top of a new page. Returns the pieces: { item, page, top,
+// rows, continued }.
+function flow(items, boxSize, pageLayout, { start, fit, next }) {
+  const pieces = [];
+  let page = -1;
+  let last = null;
+  for (const item of items) {
+    const head = headRows(item, boxSize, pageLayout);
+    const total = blockRows(item, boxSize, pageLayout);
+    const need = Math.min(total, head + 1);
+    let top = last === null ? start : next(last);
+    if (page < 0 || (item.rows === 'Page' && last !== null) || fit(top, item, false) < need) {
+      page += 1;
+      top = start;
+    }
+    const here = Math.min(total, fit(top, item, false));
+    last = { item, page, top, rows: here, continued: false };
+    pieces.push(last);
+    if (total > here) {
+      page += 1;
+      last = { item, page, top: start, rows: total - here, continued: true };
+      pieces.push(last);
+    }
+  }
+  return pieces;
 }
 
 function newPage() {
@@ -302,24 +381,32 @@ function layoutSmall(items, pageLayout) {
   const gridTop = fromTop(g.gridTopMm);
   const gridRight = x0 + columns * box;
 
-  // First decide which page and row each block starts on.
-  const placed = [];   // { item, page, row, rows }
-  let page = 0;
-  let row = 0;         // next free row on the current page
-  for (const item of items) {
-    const rows = blockRows(item, 'small', pageLayout);
-    if (row + rows > rowsPerPage) {
-      page += 1;
-      row = 0;
+  // First decide which page and row each block starts on. Classic: a block that does not fit
+  // starts a new page. Full page: pages flow (see flow), so a block may go on to the next page.
+  let placed = [];   // { item, page, row, rows, continued }
+  if (g.full) {
+    placed = flow(items, 'small', pageLayout, {
+      start: 0, fit: row => rowsPerPage - row, next: last => last.top + last.rows,
+    }).map(({ top, ...piece }) => ({ ...piece, row: top }));
+  } else {
+    let page = 0;
+    let row = 0;         // next free row on the current page
+    for (const item of items) {
+      const rows = blockRows(item, 'small', pageLayout);
+      if (row + rows > rowsPerPage) {
+        page += 1;
+        row = 0;
+      }
+      placed.push({ item, page, row, rows, continued: false });
+      row += rows;
     }
-    placed.push({ item, page, row, rows });
-    row += rows;
   }
-  const pageCount = placed.length ? page + 1 : 0;
+  const pageCount = placed.length ? placed[placed.length - 1].page + 1 : 0;
 
   // The part-of-speech labels of each page: { row (on the page), start, end, text }.
   const labels = Array.from({ length: pageCount }, () => []);
-  for (const { item, page: p, row: r } of placed) {
+  for (const { item, page: p, row: r, continued } of placed) {
+    if (continued) continue;
     const label = smallPartOfSpeech(item, pageLayout);
     if (label) labels[p].push({ ...label, row: r + label.row });
   }
@@ -386,13 +473,25 @@ function layoutSmall(items, pageLayout) {
     pages.push(out);
   }
 
-  for (const { item, page: p, row: r } of placed) {
+  for (const { item, page: p, row: r, continued } of placed) {
     const out = pages[p];
     const top = gridTop - r * cell;
-    addModelRows(out, item.word, x0, top, box, columns, cell, strip);
     out.marks.push({ x1: x0, y1: top, x2: gridRight, y2: top, kind: 'block' });
+    if (continued) {
+      // The rest of the word's empty rows, at the top of the page: its name, small and grey, in
+      // the margin above the grid (between 7 and 11.25 mm from the top).
+      out.texts.push({
+        text: continuedText(item.word), font: 'print', size: CONTINUED_SMALL_SIZE, color: CONTINUED_COLOR, align: 'left',
+        x: x0, y: top + CONTINUED_SMALL_GAP * MM, maxWidth: columns * box,
+      });
+    } else {
+      addModelRows(out, item.word, x0, top, box, columns, cell, strip);
+    }
   }
-  const result = { boxSize: 'small', style: size, pages, blocks: placed.map(b => ({ page: b.page, row: b.row, rows: b.rows })) };
+  const result = {
+    boxSize: 'small', style: size, pages,
+    blocks: placed.map(b => ({ page: b.page, row: b.row, rows: b.rows, ...(b.continued ? { continued: true } : {}) })),
+  };
   if (g.full) result.footer = fullFooter(x0, gridRight);
   return result;
 }
@@ -408,50 +507,51 @@ function layoutLarge(items, pageLayout) {
   const x0 = (PAGE_WIDTH - columns * box) / 2;   // 15 mm side margins (7.5 mm with 13 columns)
   const gridRight = x0 + columns * box;
 
-  // First decide where each block goes: { item, page, gridTopMm, rows, withExample }.
-  const placed = [];
-  let page = -1;
-  let last = null;   // the last block on the current page
-  for (const item of items) {
-    const rows = blockRows(item, 'large', pageLayout);
-    const withExample = exampleRows(item, 'large') > 0;
-    let gridTopMm = last === null ? g.gridTopMm
-      : last.gridTopMm + last.rows * cellMm + g.gridToCutFor(last.withExample) + g.cutToLabelMm + g.labelToGridMm;
-    // Small tolerance so that the lowest bottom (278.5 mm) itself is allowed despite rounding.
-    if (last === null || gridTopMm + rows * cellMm > g.bottomFor(withExample) + 1e-6) {
-      page += 1;
-      gridTopMm = g.gridTopMm;
-    }
-    last = { item, page, gridTopMm, rows, withExample };
-    placed.push(last);
-  }
-  // A full page leaves no blank band: the last block on each page gets extra empty rows down to
-  // the bottom.
+  // First decide where each block goes: { item, page, gridTopMm, rows, under, continued }
+  // (under = the lines of text under the grid: 0, 1 or 2).
+  const underOf = (item, continued) => (continued ? 0 : exampleUnderLines(item, pageLayout).length);
+  let placed = [];
   if (g.full) {
-    placed.forEach((block, i) => {
-      if (placed[i + 1] && placed[i + 1].page === block.page) return;
-      const free = g.bottomFor(block.withExample) - (block.gridTopMm + block.rows * cellMm);
-      block.rows += Math.max(0, Math.floor(free / cellMm + 1e-6));
-    });
+    placed = flow(items, 'large', pageLayout, {
+      start: g.gridTopMm,
+      fit: (top, item, continued) => Math.max(0, Math.floor((g.bottomFor(underOf(item, continued)) - top) / cellMm + 1e-6)),
+      next: last => last.top + last.rows * cellMm + g.gridToCutFor(underOf(last.item, last.continued)) + g.cutToLabelMm + g.labelToGridMm,
+    }).map(({ top, ...piece }) => ({ ...piece, gridTopMm: top, under: underOf(piece.item, piece.continued) }));
+  } else {
+    let page = -1;
+    let last = null;   // the last block on the current page
+    for (const item of items) {
+      const rows = blockRows(item, 'large', pageLayout);
+      const under = underOf(item, false);
+      let gridTopMm = last === null ? g.gridTopMm
+        : last.gridTopMm + last.rows * cellMm + g.gridToCutFor(last.under) + g.cutToLabelMm + g.labelToGridMm;
+      // Small tolerance so that the lowest bottom (278.5 mm) itself is allowed despite rounding.
+      if (last === null || gridTopMm + rows * cellMm > g.bottomFor(under) + 1e-6) {
+        page += 1;
+        gridTopMm = g.gridTopMm;
+      }
+      last = { item, page, gridTopMm, rows, under, continued: false };
+      placed.push(last);
+    }
   }
 
   const pages = [];
   const blocks = [];
   placed.forEach((block, i) => {
-    const { item, gridTopMm, rows, withExample } = block;
+    const { item, gridTopMm, rows, under, continued } = block;
     if (!pages[block.page]) pages[block.page] = newPage();
     const out = pages[block.page];
     const before = placed[i - 1];
     if (before && before.page === block.page) {
-      const cutMm = before.gridTopMm + before.rows * cellMm + g.gridToCutFor(before.withExample);
+      const cutMm = before.gridTopMm + before.rows * cellMm + g.gridToCutFor(before.under);
       out.marks.push({ x1: x0, y1: fromTop(cutMm), x2: gridRight, y2: fromTop(cutMm), kind: 'cut' });
     }
 
     const top = fromTop(gridTopMm);
-    const label = labelText(item);
+    const label = continued ? continuedText(item.word) : labelText(item);
     if (label) {
       out.texts.push({
-        text: label, font: 'print', size: LABEL_SIZE, color: '#000000', align: 'left',
+        text: label, font: 'print', size: LABEL_SIZE, color: continued ? CONTINUED_COLOR : '#000000', align: 'left',
         x: x0, y: fromTop(gridTopMm - g.labelToGridMm), maxWidth: columns * box,
       });
     }
@@ -473,19 +573,20 @@ function layoutLarge(items, pageLayout) {
       out.grid.push({ x1: x, y1: top, x2: x, y2: top - rows * cell });
     }
     addStripLines(out, x0, gridRight, top, rows, cell, strip);
+    blocks.push({ page: block.page, gridTopMm, rows, ...(continued ? { continued: true } : {}) });
+    if (continued) return;
     addModelRows(out, item.word, x0, top, box, columns, cell, strip);
-    // Only a short example sentence is printed under the word (see exampleRows).
-    if (withExample) {
+    // The example sentence is written under the word when it fits (see exampleRows).
+    if (exampleRows(item, 'large', pageLayout)) {
       addSentenceRows(out, item.example, x0, top - 2 * modelLines(item.word, 'large', pageLayout) * cell, box, columns, cell, strip);
     }
-    blocks.push({ page: block.page, gridTopMm, rows });
-    if (withExample) {
+    exampleUnderLines(item, pageLayout).forEach((line, k) => {
       out.texts.push({
-        text: exampleText(item), font: 'print', size: EXAMPLE_SIZE, color: '#000000', align: 'left',
-        x: x0, y: fromTop(gridTopMm + rows * cellMm + GRID_TO_EXAMPLE), maxWidth: columns * box,
-        underline: exampleUnderline(item),
+        text: line.text, font: 'print', size: EXAMPLE_SIZE, color: '#000000', align: 'left',
+        x: x0, y: fromTop(gridTopMm + rows * cellMm + GRID_TO_EXAMPLE * (k + 1)), maxWidth: columns * box,
+        underline: line.underline,
       });
-    }
+    });
   });
   const result = { boxSize: 'large', style: size, pages, blocks };
   if (g.full) result.footer = fullFooter(x0, gridRight);
@@ -495,9 +596,11 @@ function layoutLarge(items, pageLayout) {
 // items = [{ word, pinyin, partOfSpeech?, meaning, rows, example?, examplePinyin?, exampleMeaning? }],
 // boxSize = "small" | "large". Small boxes print the part of speech in grey in the print row
 // after the word (see smallPartOfSpeech); large boxes print it in the label above the grid.
-// (Only large boxes print the example sentence, and only a short
-// one of 12 boxes or fewer: in KaiTi on its own row under the model rows, and as a small line
-// with pinyin and English under the grid).
+// (Only large boxes print the example sentence: in KaiTi on its own row(s) under the model rows,
+// and as a small line with pinyin and English under the grid; on the classic page only one of
+// 12 boxes or fewer, on a full page every one, see exampleRows).
+// On a full page, pages flow: a block may go on at the top of the next page as a piece with
+// `continued: true` in `blocks` (see flow).
 // Returns { boxSize, style, pages, blocks }. Each page lists, in drawing order:
 // crosses (dashed), chars (cell centres), grid (solid), marks (block/cut lines), texts
 // (a text may have `underline`: { start, end } of the characters to underline).
@@ -508,7 +611,7 @@ export function layoutSheet(items, boxSize = 'small', pageLayout = 'classic') {
   const layout = pageLayoutOf(pageLayout);
   for (const item of items) {
     if ([...item.word].length === 0) throw new Error('A word is empty.');
-    if (tooLongForPage(item.word, boxSize, exampleRows(item, boxSize), layout)) {
+    if (tooLongForPage(item.word, boxSize, exampleRows(item, boxSize, layout), layout)) {
       throw new Error(`"${item.word}" is too long for one page.`);
     }
   }

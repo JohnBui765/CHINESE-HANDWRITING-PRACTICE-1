@@ -235,8 +235,24 @@ asked for the edges of their printer-tested file (about 7 mm) and no wasted spac
 - **`full`: Full page.** 7 mm margins (`FULL_MARGIN`) on every side; content between 7 and
   285.5 mm from the top; the footer at 288.5 mm (`FULL_FOOTER_Y`), lined up with the grid. As
   many whole boxes per row as fit in 196 mm, centred (`fullColumns`: 10 mm 19, 12 mm 16, 15 mm
-  13). The last block on each page gets extra empty rows down to the bottom, so no blank band is
-  left. Square boxes.
+  13). Square boxes.
+- **Pages flow on the grid sheet's full layouts** (the owner's decision, 28 Dec 2026; it replaced
+  padding the last block on each page down to the bottom, which made 5 empty rows look like 13):
+  every word gets exactly its empty rows. A word starts where the page is when its model rows,
+  its example rows and at least one empty row fit there (all its rows when it has none); the
+  empty rows that don't fit go on at the top of the next page as a piece with `continued: true`
+  in `blocks` (`flow` in layout.js). Large boxes: the piece's label is `卖   (continued)` in
+  grey `#666666` (`continuedText`; more than 12 characters end in …), no characters. Small boxes:
+  the same text, 7 pt grey, 1.3 mm above the grid (in the top margin), a block line on top.
+  "Page" always starts a new page. Model and example rows never split, so a blank band can stay
+  when the next word's model + example rows + 1 row don't fit. Classic: blocks never split, as
+  before.
+- **Example sentences on a full page** (`exampleLimit`, `exampleRows(item, boxSize,
+  pageLayout)`): the first ticked example is written under its word whatever its length (up to
+  30 boxes), on as many rows of 13 as it needs (14–26 boxes 2 rows, 27–30 3). One row: the
+  line under the grid as before. More (`exampleUnderLines`): the pinyin on one line and
+  `- English` 4.5 mm under it (the sentence is in the boxes); then the grid ends by 276 mm and
+  the cut line is 11 mm under it (`FULL_GRID_TO_CUT_TWO`). Classic keeps 12 boxes.
 - **`classic`: the sheets as described in the rest of this file.** Every layout function takes
   `pageLayout` as its last argument and defaults to `classic`, so older tests and callers are
   unchanged; an unknown name is `classic`.
@@ -256,8 +272,9 @@ asked for the edges of their printer-tested file (about 7 mm) and no wasted spac
   and the example prompts keep the classic rows (12 / 15 / 18): what fits those fits wider rows.
 - A full layout returns `footer: { y, left, right }` (points): draw.js puts the footer there.
   Without it the footer stays at 291 mm, x 15–195 mm.
-- Words per page (empty rows 1 / 3 / 6): small classic 8 / 5 / 3, full 9 / 5 / 3, with strip
-  6 / 3 / 2; large classic 4 / 2 / 2, full 5 / 3 / 2, with strip 4 / 2 / 1. Sentences per page
+- Words started per page (empty rows 1 / 3 / 6): small classic 8 / 5 / 3, full 9 / 5 / 4, with
+  strip 6 / 4 / 2; large classic 4 / 2 / 2, full 5 / 3 / 2, with strip 4 / 2 / 2. Bài 13 (45 words,
+  large boxes, strip, 5 empty rows, example 2 ticked): 45 pages before flowing, 33 after. Sentences per page
   (12 boxes, 2 copies) in 15 / 12 / 10 mm: classic 3 / 4 / 4, full 3 / 4 / 5, with strip 2 / 3 / 3.
 - Tests: `tests/page-layout.test.js`.
 
@@ -764,7 +781,8 @@ repeated words were removed; how many repeats are grey.
   The owner cannot shorten a Chinese sentence yet, so the AI writes a new one. (The drop comes
   after the fill-in-or-new-list decision, so a reply whose sentences are all too long still
   fills in nothing, not a new list.)
-- A word's **first** sentence, when short (at most 12 boxes, `SHORT_EXAMPLE_BOXES`), is also
+- (Full page layouts: every first ticked sentence is printed under its word, see "Page layout".)
+  A word's **first** sentence, when short (at most 12 boxes, `SHORT_EXAMPLE_BOXES`), is also
   printed under it on the large-box sheet: there the line must fit under the grid at a readable size (12
   boxes print at 8.4–10 pt; 16 would need 7 pt, 21 would need 5 pt), and 12 boxes are one row of
   large boxes. A longer sentence is printed on the sentence sheet only: the check screen says so

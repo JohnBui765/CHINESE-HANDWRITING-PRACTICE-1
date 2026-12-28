@@ -135,11 +135,13 @@ Choose one way to bring in words:
   - Orange: the AI was not sure, the sentence does not contain the word, the pinyin or the
     English is missing or does not fit, an unusual character, a long English translation, or
     (on the sentence sheet) a sentence that does not fit your box size and length.
-  - On the **large-box** sheet a word's **first** sentence, if it has 12 boxes or fewer, is
-    written in the handwriting font (KaiTi) in its own row, right under the word's two model
-    rows, and printed small with its pinyin and English under the word's boxes. The sentence
-    row is an extra row: with **6** empty rows each such word takes a whole page; choose **5** to
-    keep two words on a page. All sentences are printed on the **sentence sheet**. The
+  - On the **large-box** sheet a word's **first** sentence with its Print tick on is written
+    in the handwriting font (KaiTi) right under the word's two model rows, and printed small
+    with its pinyin and English under the word's boxes. On a **Full page** layout every
+    sentence is written there: a long one goes on a second (or third) row of 13 boxes, and its
+    pinyin and English get a line each. On **Classic** only a sentence of 12 boxes or fewer is
+    written there. The sentence rows are extra rows: they don't count as empty rows. All
+    sentences are printed on the **sentence sheet**. The
     small-box sheet and the practice sheet do not show sentences.
   - Lists made with the earlier stopgap prompt (copies of a word with `>` and `>>`) are read
     into this form by themselves.
@@ -152,11 +154,14 @@ Choose one way to bring in words:
 ### Tab 2 · Sheet (make the sheet)
 
 **Page layout** (for the grid sheet and the sentence sheet):
-- **Full page with pinyin strip** (the default): 7 mm margins, every page filled to the bottom,
-  and a blank 5 mm strip on top of every box to write the pinyin in. Fewer rows fit (small
-  boxes: 18 rows of 19 boxes; large boxes: 13 per row).
+- **Full page with pinyin strip** (the default): 7 mm margins and a blank 5 mm strip on top of
+  every box to write the pinyin in. Fewer rows fit (small boxes: 18 rows of 19 boxes; large
+  boxes: 13 per row). Every word gets exactly the empty rows you chose. When a word doesn't fit
+  whole at the bottom of a page, it starts there and its last empty rows go on at the top of
+  the next page, marked in grey "卖 (continued)". **Page** always starts a new page.
 - **Full page**: the same, with square boxes (small boxes: 27 rows of 19).
-- **Classic**: the sheets as before (small boxes: 26 rows of 18, with the header line).
+- **Classic**: the sheets as before (small boxes: 26 rows of 18, with the header line). A word
+  that doesn't fit whole starts a new page.
 
 Print at **Actual size** (100%), not "Fit to page", so the boxes keep their size.
 

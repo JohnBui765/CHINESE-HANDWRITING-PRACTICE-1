@@ -9,7 +9,7 @@ import {
   PARTS_OF_SPEECH, MOST_PARTS_OF_SPEECH, NO_PART_OF_SPEECH, partOfSpeechLabel, partsOfSpeechOf,
 } from './parts-of-speech.js';
 import { readFile } from './readers.js';
-import { layoutSheet, emptyRows, modelLines, tooLongForPage, exampleUnderline, exampleRows, gridGeometry, PAGE_LAYOUTS, DEFAULT_PAGE_LAYOUT } from './layout.js';
+import { layoutSheet, emptyRows, modelLines, tooLongForPage, exampleUnderline, exampleRows, exampleLimit, gridGeometry, PAGE_LAYOUTS, DEFAULT_PAGE_LAYOUT } from './layout.js';
 import { layoutPractice, practiceTooLong } from './practice.js';
 import {
   sentenceItems, layoutSentences, sentenceTooLong, clampCopies, ONE_LINE_BOXES, sentenceColumns, askedLength, mostBoxes,
@@ -162,7 +162,7 @@ function checkEntry(entry, index) {
   } else if (settings.sheetType === 'sentences') {
     // The sentence sheet prints the list's sentences (words only as the phrase above one).
     if (isSentence(entry.word)) checkSentence(entry.word, warnings, errors);
-  } else if (tooLongForPage(entry.word, settings.boxSize, exampleRows(exampleItem(entry), settings.boxSize), settings.pageLayout)) {
+  } else if (tooLongForPage(entry.word, settings.boxSize, exampleRows(exampleItem(entry), settings.boxSize, settings.pageLayout), settings.pageLayout)) {
     errors.push('Too long for one page: split it with Edit');
   }
   return { warnings, errors };
@@ -193,7 +193,8 @@ function checkSentence(text, warnings, errors) {
 
 // The checks of one example sentence (number k + 1 of `total`). Every sentence with its Print
 // tick on is printed on the sentence sheet; the first of them (`first`) is also printed under its
-// word on the large-box sheet when it is short (12 boxes or fewer). Only where it is printed can a
+// word on the large-box sheet when it fits there (12 boxes or fewer on the classic page, every
+// sentence on a full page: see exampleLimit). Only where it is printed can a
 // problem with it block printing; elsewhere the same problem is a warning. With several
 // sentences, each message says which one.
 function checkExample(entry, sentence, k, total, warnings, errors, first) {
@@ -204,7 +205,7 @@ function checkExample(entry, sentence, k, total, warnings, errors, first) {
   const ticked = sentence.print !== false;
   const onSentenceSheet = settings.sheetType === 'sentences' && ticked;
   const printed = onSentenceSheet ||
-    (settings.sheetType === 'grid' && settings.boxSize === 'large' && first && boxes <= SHORT_EXAMPLE_BOXES);
+    (settings.sheetType === 'grid' && settings.boxSize === 'large' && first && boxes <= exampleLimit('large', settings.pageLayout));
   const warn = message => warnings.push(label + message);
   const fail = message => (printed ? errors : warnings).push(label + message);
   if (sentence.unsure) warn('The AI was not sure of the example sentence (?)');
@@ -251,7 +252,7 @@ function errorCount() {
 
 function rowsControl(entry, index) {
   const lines = modelLines(entry.word, settings.boxSize, settings.pageLayout);
-  const extra = exampleRows(exampleItem(entry), settings.boxSize);   // the example sentence's row (large boxes)
+  const extra = exampleRows(exampleItem(entry), settings.boxSize, settings.pageLayout);   // the example sentence's row (large boxes)
   const box = el('div', { class: 'rows', role: 'group', 'aria-label': 'Empty rows' }, el('span', {}, 'Rows:'));
   for (const choice of [1, 3, 6, 'Page']) {
     box.append(el('button', {
@@ -292,7 +293,7 @@ function exampleView(entry, sentence, k, total, index) {
     el('span', { class: 'example-zh', lang: 'zh' }, ...shown),
     sentence.pinyin ? ` ${sentence.pinyin}` : null,
     sentence.meaning ? ` - ${sentence.meaning}` : null,
-    first && boxes > SHORT_EXAMPLE_BOXES
+    first && boxes > exampleLimit('large', settings.pageLayout)
       ? el('span', { class: 'example-long' }, ` · ${boxes} boxes: printed on the sentence sheet only`) : null);
 }
 
@@ -606,18 +607,20 @@ function sentenceSheetHint() {
     'top asks for more.' : 'Ask an AI at the top (My list, Example sentences) asks an AI for example sentences.';
 }
 
-// Tab 2: where the example sentences are printed. A word's first sentence, when short (12 boxes
-// or fewer), is printed under it on the large-box sheet; every sentence is on the sentence sheet.
+// Tab 2: where the example sentences are printed. A word's first sentence is printed under it on
+// the large-box sheet when it fits there (12 boxes or fewer on the classic page; every sentence on
+// a full page, on as many rows as it needs); every sentence is on the sentence sheet.
 function exampleNote() {
   const withExample = printedEntries(list.entries).filter(entry => printedExamplesOf(entry).length);
   if (!withExample.length || settings.sheetType === 'sentences') return '';
+  const limit = exampleLimit('large', settings.pageLayout);
   if (settings.sheetType === 'grid' && settings.boxSize === 'large') {
-    const long = withExample.filter(entry => [...printedExamplesOf(entry)[0].text].length > SHORT_EXAMPLE_BOXES).length;
-    return long ? `${long} example sentence(s) have more than ${SHORT_EXAMPLE_BOXES} boxes: they are not printed under ` +
-      'their word. The sentence sheet prints them.' : '';
+    const long = withExample.filter(entry => [...printedExamplesOf(entry)[0].text].length > limit).length;
+    return long ? `${long} example sentence(s) have more than ${limit} boxes: they are not printed under ` +
+      'their word. The sentence sheet prints them, and so does the Full page layout.' : '';
   }
   return `${withExample.length} word(s) have example sentences: they are printed on the sentence sheet, and the first ` +
-    `one under its word on the grid sheet with large boxes (up to ${SHORT_EXAMPLE_BOXES} boxes).`;
+    `one under its word on the grid sheet with large boxes (${limit > SHORT_EXAMPLE_BOXES ? 'any length on a full page' : `up to ${limit} boxes`}).`;
 }
 
 // Sentence sheet: the words without a sentence are not on it.
@@ -1123,7 +1126,7 @@ function onListChange(event) {
   if (input.dataset.action !== 'rows-number') return;
   const index = Number(input.dataset.index);
   const entry = list.entries[index];
-  const max = emptyRows('Page', settings.boxSize, modelLines(entry.word, settings.boxSize, settings.pageLayout), exampleRows(exampleItem(entry), settings.boxSize), settings.pageLayout);
+  const max = emptyRows('Page', settings.boxSize, modelLines(entry.word, settings.boxSize, settings.pageLayout), exampleRows(exampleItem(entry), settings.boxSize, settings.pageLayout), settings.pageLayout);
   let n = Math.floor(Number(input.value));
   if (!Number.isFinite(n) || n < 0) n = 0;
   list.entries[index].rows = n >= max ? 'Page' : n;

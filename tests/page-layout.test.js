@@ -1,10 +1,10 @@
 // Tests for the page layouts of the grid and sentence sheets (layout.js PAGE_LAYOUTS):
-// "classic", "full" (7 mm margins, every page filled) and "full-pinyin" (the same, with a 5 mm
+// "classic", "full" (7 mm margins, pages flow onto the next) and "full-pinyin" (the same, with a 5 mm
 // pinyin strip on top of every box). Run: node --test tests/page-layout.test.js
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  layoutSheet, emptyRows, gridGeometry, tooLongForPage, smallPartOfSpeech, pageLayoutOf,
+  layoutSheet, emptyRows, gridGeometry, tooLongForPage, smallPartOfSpeech, pageLayoutOf, exampleRows, exampleLimit, exampleUnderLines,
   PAGE_LAYOUTS, DEFAULT_PAGE_LAYOUT, STRIP_MM, FULL_FOOTER_Y, FULL_MARGIN, fullColumns, MM, PAGE_HEIGHT, PAGE_WIDTH, HEADER_TEXT,
 } from '../js/layout.js';
 import { layoutSentences, maxCopies, sentenceTooLong } from '../js/sentence-sheet.js';
@@ -14,7 +14,7 @@ const item = (word, rows, extra = {}) => ({ word, pinyin: '', meaning: '', rows,
 const mmFromTop = y => (PAGE_HEIGHT - y) / MM;
 const mm = points => points / MM;
 const near = (a, b, what) => assert.ok(Math.abs(a - b) < 0.01, `${what}: ${a} != ${b}`);
-// How many blocks of `rows` empty rows each fit on the first page.
+// How many words of `rows` empty rows each start on the first page.
 const perPage = (boxSize, layout, rows, extra = {}) => {
   const words = Array.from({ length: 12 }, () => item('哪', rows, extra));
   return layoutSheet(words, boxSize, layout).blocks.filter(b => b.page === 0).length;
@@ -96,10 +96,11 @@ test('the pinyin strip: a line under every strip, crosses and characters in the 
   assert.equal(layoutSheet([item('你好', 1)], 'small', 'full').pages[0].marks.filter(m => m.kind === 'strip').length, 0);
 });
 
-test('words per page in each layout (the numbers in the assessment)', () => {
+test('words started per page in each layout (the numbers in the assessment)', () => {
+  // On a full page the last word may start in the space left and go on to the next page.
   const table = {
-    small: { classic: [8, 5, 3], full: [9, 5, 3], 'full-pinyin': [6, 3, 2] },
-    large: { classic: [4, 2, 2], full: [5, 3, 2], 'full-pinyin': [4, 2, 1] },
+    small: { classic: [8, 5, 3], full: [9, 5, 4], 'full-pinyin': [6, 4, 2] },
+    large: { classic: [4, 2, 2], full: [5, 3, 2], 'full-pinyin': [4, 2, 2] },
   };
   for (const [size, layouts] of Object.entries(table)) {
     for (const [layout, counts] of Object.entries(layouts)) {
@@ -121,7 +122,7 @@ test('large boxes, full page: 13 columns, first label at 11 mm, grid top 13.5 mm
   assert.ok(mmFromTop(lowest) <= 285.5 + 1e-6, `lowest ${mmFromTop(lowest)}`);
   near(mmFromTop(sheet.footer.y), 288.5, 'footer');
   near(mm(sheet.footer.left), 7.5, 'footer lined up with the grid');
-  // 2 model rows + 1 example row + 10 empty rows = 13 rows of 20 mm.
+  // "Page": 2 model rows + 1 example row + 10 empty rows = 13 rows of 20 mm.
   assert.equal(sheet.blocks[0].rows, 13);
   // The example sentence's KaiTi row is the third row, centred in its square box.
   const kai = page.chars.filter(c => c.font === 'kai' && c.ch === '你');
@@ -131,14 +132,84 @@ test('large boxes, full page: 13 columns, first label at 11 mm, grid top 13.5 mm
   near(two.blocks[1].gridTopMm - (two.blocks[0].gridTopMm + 3 * 15), 10.5, 'gap');
 });
 
-test('a full page has no blank band: the last block on each page gets the rows that are left', () => {
-  // Large boxes with the strip: two blocks of 2 + 3 rows; the second grows to the bottom.
-  const sheet = layoutSheet([item('你', 3), item('好', 3), item('他', 3)], 'large', 'full-pinyin');
-  assert.deepEqual(sheet.blocks.map(b => [b.page, b.rows]), [[0, 5], [0, 8], [1, 13]]);
-  const last = sheet.blocks[1];
-  assert.ok(285.5 - (last.gridTopMm + last.rows * 20) < 20, 'less than a row is left');
-  // Classic leaves them as chosen.
-  assert.deepEqual(layoutSheet([item('你', 3), item('好', 3), item('他', 3)], 'large').blocks.map(b => b.rows), [5, 5, 5]);
+test('a full page flows: every word gets exactly its rows, the rest goes on at the top of the next page', () => {
+  // Large boxes with the strip, 2 + 5 rows each: the second word starts on page 1 with 2 + 4
+  // rows (all that fit) and its last empty row goes on at the top of page 2, under its name
+  // and "(continued)" in grey; the third word follows them on page 2.
+  const sheet = layoutSheet([item('你', 5), item('好', 5), item('他', 5)], 'large', 'full-pinyin');
+  assert.deepEqual(sheet.blocks.map(b => [b.page, b.rows, Boolean(b.continued)]),
+    [[0, 7, false], [0, 6, false], [1, 1, true], [1, 7, false]]);
+  const second = sheet.blocks[1];
+  assert.ok(second.gridTopMm + second.rows * 20 <= 285.5 + 1e-6, 'the piece ends by 285.5 mm');
+  const page2 = sheet.pages[1];
+  const label = page2.texts[0];
+  assert.equal(label.text, '好   (continued)');
+  assert.equal(label.color, '#666666');
+  near(mmFromTop(label.y), 11, 'continued label in the first label place');
+  // The continued piece has no characters; the next word's 他 is there.
+  assert.deepEqual(page2.chars.map(c => c.ch), ['他', '他']);
+  // The rows of each word add up to exactly what was chosen.
+  const rowsOf = word => sheet.blocks.filter((b, i) => [0, 1, 1, 2][i] === word).reduce((n, b) => n + b.rows, 0);
+  assert.deepEqual([0, 1, 2].map(rowsOf), [7, 7, 7]);
+  // Classic is unchanged: blocks never split, each starts on a new page when it does not fit.
+  assert.deepEqual(layoutSheet([item('你', 5), item('好', 5), item('他', 5)], 'large').blocks.map(b => [b.page, b.rows]),
+    [[0, 7], [0, 7], [1, 7]]);
+  assert.ok(layoutSheet([item('你', 5), item('好', 5), item('他', 5)], 'large').blocks.every(b => !b.continued));
+});
+
+test('a full page flows: small boxes, "Page" and a word with no empty rows', () => {
+  // 6 + 6 + 6 rows on 18 rows with the strip: the third word fits exactly; the fourth (2 + 4)
+  // starts on page 2. With 2 + 5 rows the third word splits: 4 rows here, 3 on page 2.
+  const fits = layoutSheet([item('一', 4), item('二', 4), item('三', 4), item('四', 4)], 'small', 'full-pinyin');
+  assert.deepEqual(fits.blocks.map(b => [b.page, b.row, b.rows]), [[0, 0, 6], [0, 6, 6], [0, 12, 6], [1, 0, 6]]);
+  const flows = layoutSheet([item('一', 5), item('二', 5), item('三', 5)], 'small', 'full-pinyin');
+  assert.deepEqual(flows.blocks.map(b => [b.page, b.row, b.rows, Boolean(b.continued)]),
+    [[0, 0, 7, false], [0, 7, 7, false], [0, 14, 4, false], [1, 0, 3, true]]);
+  const page2 = flows.pages[1];
+  const note = page2.texts.find(t => t.text === '三   (continued)');
+  assert.ok(note, 'continued note');
+  assert.ok(mmFromTop(note.y) > 7 && mmFromTop(note.y) < 11.25, `note between the margin and the grid: ${mmFromTop(note.y)}`);
+  assert.equal(page2.chars.length, 0);
+  assert.equal(page2.marks.filter(m => m.kind === 'block').length, 1);
+  // "Page" always starts a new page and fills it; a word with no empty rows never splits.
+  const page = layoutSheet([item('一', 1), item('二', 'Page')], 'small', 'full-pinyin');
+  assert.deepEqual(page.blocks.map(b => [b.page, b.rows]), [[0, 3], [1, 18]]);
+  const none = layoutSheet([item('一', 15), item('二', 0)], 'small', 'full-pinyin');
+  assert.deepEqual(none.blocks.map(b => [b.page, b.row, b.rows]), [[0, 0, 17], [1, 0, 2]]);
+  // The model rows never split: a word needs its 2 rows and 1 empty row on the page.
+  const head = layoutSheet([item('一', 14), item('二', 3)], 'small', 'full-pinyin');
+  assert.deepEqual(head.blocks.map(b => [b.page, b.row, b.rows]), [[0, 0, 16], [1, 0, 5]]);
+});
+
+test('a full page writes every example sentence under its word, on as many rows of 13 as it needs', () => {
+  const s14 = '这个商店卖水果吗？我想买一斤';
+  assert.equal([...s14].length, 14);
+  const word = (example, extra = {}) => item('卖', 5, { example, examplePinyin: 'pīnyīn', exampleMeaning: 'English', ...extra });
+  assert.deepEqual([exampleLimit('large', 'classic'), exampleLimit('large', 'full-pinyin'), exampleLimit('small', 'full')], [12, 30, 0]);
+  const long = n => '一'.repeat(n);
+  assert.deepEqual([12, 13, 14, 26, 27, 30, 31].map(n => exampleRows(word(long(n)), 'large', 'full-pinyin')), [1, 1, 2, 2, 3, 3, 0]);
+  assert.deepEqual([12, 13, 30].map(n => exampleRows(word(long(n)), 'large', 'classic')), [1, 0, 0]);
+  // Two lines under the grid for a sentence of two rows or more: pinyin, then "- English".
+  assert.deepEqual(exampleUnderLines(word(s14), 'full-pinyin').map(l => l.text), ['pīnyīn', '- English']);
+  assert.equal(exampleUnderLines(word('卖水果。'), 'full-pinyin').length, 1);
+  const sheet = layoutSheet([word(s14), word(s14)], 'large', 'full-pinyin');
+  const page = sheet.pages[0];
+  // 2 model rows + 2 example rows + 5 empty rows.
+  assert.equal(sheet.blocks[0].rows, 9);
+  // The 14th box (斤) is the first box of the second example row (the fourth row).
+  const jin = page.chars.filter(c => c.ch === '斤');
+  near(mmFromTop(jin[0].cy), 13.5 + 3 * 20 + 5 + 7.5, '斤 on the second example row');
+  near(mm(jin[0].cx), 7.5 + 7.5, '斤 in the first column');
+  const lines = page.texts.filter(t => t.text === 'pīnyīn' || t.text === '- English').map(t => mmFromTop(t.y));
+  near(lines[1] - lines[0], 4.5, 'two lines 4.5 mm apart');
+  near(lines[0], 13.5 + 9 * 20 + 4.5, 'pinyin 4.5 mm under the grid');
+  // The cut line is 11 mm under a grid with two lines; nothing goes below 285.5 mm.
+  const two = layoutSheet([{ ...word(s14), rows: 1 }, word('卖水果。')], 'large', 'full-pinyin');
+  const cut = two.pages[0].marks.find(m => m.kind === 'cut');
+  near(mmFromTop(cut.y1), 13.5 + 5 * 20 + 11, 'cut line 11 mm under a grid with two lines');
+  for (const p of sheet.pages) {
+    assert.ok(p.texts.every(t => mmFromTop(t.y) <= 285.5 + 1e-6));
+  }
 });
 
 test('too long for one page depends on the layout', () => {
